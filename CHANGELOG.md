@@ -1,3 +1,10 @@
+# [1.28.0](https://github.com/omniaura/faircopy/compare/v1.27.3...v1.28.0) (2026-12-06)
+
+
+### Features
+
+* **go:** bring Go engine to 1:1 parity with JS rules, adapters, core, and voice profiles ([#51](https://github.com/omniaura/faircopy/issues/51)) ([e18bf6f](https://github.com/omniaura/faircopy/commit/e18bf6fe1c7cc8a8f0fdfe6dff188b55ff86f18a))
+
 ## [1.27.3](https://github.com/omniaura/faircopy/compare/v1.27.2...v1.27.3) (2026-11-07)
 
 

@@ -1,7 +1,7 @@
 {
   "name": "faircopy-workspace",
   "private": true,
-  "version": "1.27.3",
+  "version": "1.28.0",
   "type": "module",
   "scripts": {
     "build": "pnpm -r --filter='./packages/*' build",
