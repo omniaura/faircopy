@@ -11,6 +11,7 @@ type Finding struct {
 	Help     string
 	Start    int
 	End      int
+	Suggest  *Suggestion
 }
 
 // Limit names the bound a request crossed. Actual is nil when unknown.
