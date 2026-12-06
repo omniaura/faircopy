@@ -496,6 +496,10 @@ func (noNThingsRule) Check(in RuleInput) []Finding {
 	return sortByStartStable(out)
 }
 
+func normalizeSpaceLower(s string) string {
+	return strings.ToLower(collapseWhitespace(s))
+}
+
 // --- 18. no-nominalized-phrases ---------------------------------------------
 
 type NoNominalizedPhrasesOptions struct {

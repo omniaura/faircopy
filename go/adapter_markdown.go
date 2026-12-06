@@ -1,6 +1,7 @@
 package faircopy
 
 import (
+	"bytes"
 	"regexp"
 	"strings"
 
@@ -116,6 +117,12 @@ func (markdownAdapter) Extract(_ string, source string) ([]ExtractedText, error)
 	extractInlineContainer := func(container ast.Node, nodeType string) {
 		var fragUnits []rune
 		var fragMap []int
+		cursorByte := 0
+		if container.Type() == ast.TypeBlock {
+			if lines := container.Lines(); lines != nil && lines.Len() > 0 {
+				cursorByte = lines.At(0).Start
+			}
+		}
 		appendEsc := func(val string, offsets []int, escape bool) {
 			vu := []rune(newJSText(val).units)
 			for i, r := range vu {
@@ -183,6 +190,9 @@ func (markdownAdapter) Extract(_ string, source string) ([]ExtractedText, error)
 				raw := string(seg.Value(bodyBytes))
 				baseUnit := byteToUTF16(seg.Start)
 				appendDecodedRaw(raw, baseUnit)
+				if seg.Stop > cursorByte {
+					cursorByte = seg.Stop
+				}
 				if node.HardLineBreak() || node.SoftLineBreak() {
 					nlUnit := byteToUTF16(seg.Stop)
 					appendEsc("\n", []int{nlUnit}, true)
@@ -204,13 +214,19 @@ func (markdownAdapter) Extract(_ string, source string) ([]ExtractedText, error)
 						offs[k] = base + k
 					}
 					appendEsc(raw, offs, false)
+					if seg.Stop > cursorByte {
+						cursorByte = seg.Stop
+					}
 				}
 			case *ast.CodeSpan, *ast.Image:
 				// Insert an empty <code></code> boundary so rules cannot join phrases across omitted code/images.
-				pos := 0
+				pos := byteToUTF16(cursorByte)
 				if fc := n.FirstChild(); fc != nil {
 					if tx, ok := fc.(*ast.Text); ok {
 						pos = byteToUTF16(tx.Segment.Start)
+						if tx.Segment.Stop > cursorByte {
+							cursorByte = tx.Segment.Stop
+						}
 					}
 				}
 				offs := make([]int, 13)
@@ -219,8 +235,23 @@ func (markdownAdapter) Extract(_ string, source string) ([]ExtractedText, error)
 				}
 				appendEsc("<code></code>", offs, false)
 			case *ast.AutoLink:
-				// Omit <https://...> / <email@...> autolinks as URLs, leaving a boundary.
-				pos := byteToUTF16(0)
+				// Omit <https://...> / <email@...> autolinks as URLs, leaving a boundary
+				// mapped to the autolink's actual source start.
+				relByte := cursorByte
+				label := node.Label(bodyBytes)
+				if len(label) > 0 && cursorByte <= len(bodyBytes) {
+					if idx := bytes.Index(bodyBytes[cursorByte:], label); idx >= 0 {
+						relByte = cursorByte + idx
+						if relByte > 0 && bodyBytes[relByte-1] == '<' {
+							relByte--
+						}
+						cursorByte = cursorByte + idx + len(label)
+						if cursorByte < len(bodyBytes) && bodyBytes[cursorByte] == '>' {
+							cursorByte++
+						}
+					}
+				}
+				pos := byteToUTF16(relByte)
 				offs := make([]int, 13)
 				for i := range offs {
 					offs[i] = pos

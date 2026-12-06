@@ -169,7 +169,35 @@ func (p *jsxParser) decodeJSString(start, limit int) (val string, end int, ok bo
 		case '\\', '\'', '"':
 			out = append(out, p.u[i])
 		case 'u':
-			if i+5 <= limit && p.u[i+1] != '{' {
+			if i+1 < limit && p.u[i+1] == '{' {
+				end := i + 2
+				for end < limit && p.u[end] != '}' && p.u[end] != q {
+					end++
+				}
+				if end < limit && p.u[end] == '}' && end > i+2 {
+					digits := string(p.u[i+2 : end])
+					valid := true
+					for _, d := range digits {
+						if !((d >= '0' && d <= '9') || (d >= 'a' && d <= 'f') || (d >= 'A' && d <= 'F')) {
+							valid = false
+							break
+						}
+					}
+					if valid {
+						trimmed := strings.TrimLeft(digits, "0")
+						if trimmed == "" {
+							trimmed = "0"
+						}
+						if len(trimmed) <= 6 {
+							if cp, err := strconv.ParseInt(trimmed, 16, 32); err == nil && cp <= 0x10FFFF {
+								out = append(out, rune(cp))
+								i = end
+								continue
+							}
+						}
+					}
+				}
+			} else if i+5 <= limit {
 				if cp, err := strconv.ParseInt(string(p.u[i+1:i+5]), 16, 32); err == nil {
 					out = append(out, rune(cp))
 					i += 4
@@ -556,6 +584,7 @@ func (p *jsxParser) parseJSXChildren(start, limit int, tagName string, skipping 
 				textStart = i
 				continue
 			}
+			textStart = i
 			i++
 			continue
 		}

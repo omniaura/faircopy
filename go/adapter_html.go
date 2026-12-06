@@ -310,25 +310,32 @@ func extractHTML(source string) []ExtractedText {
 				flush()
 			}
 			i = j + 1
-			// Raw text elements (<script>, <style>, <noscript>, etc.): scan straight to matching </tag>.
+			// Raw text / RCDATA elements (<script>, <style>, <noscript>, <title>, <textarea>, <xmp>):
+			// scan straight to matching </tag>, preserving raw-text boundaries while extracting
+			// non-skipped elements (title, textarea, xmp) just like parse5 + @faircopy/html.
 			if htmlRawTextTags[tagName] && !selfClosing {
 				closeNeedle := "</" + tagName
-				for k := i; k < len(u); k++ {
-					if u[k] == '<' && k+len(closeNeedle) < len(u) && strings.EqualFold(t.sliceUnits(k, k+len(closeNeedle)), closeNeedle) {
+				contentStart := i
+				contentEnd := len(u)
+				i = len(u)
+				for k := contentStart; k < len(u); k++ {
+					if u[k] == '<' && k+len(closeNeedle) <= len(u) && strings.EqualFold(t.sliceUnits(k, k+len(closeNeedle)), closeNeedle) {
 						after := k + len(closeNeedle)
+						if after < len(u) && u[after] != '>' && u[after] != '/' && !isJSSpace(u[after]) {
+							continue
+						}
 						for after < len(u) && u[after] != '>' {
 							after++
 						}
+						contentEnd = k
 						if after < len(u) {
 							i = after + 1
-						} else {
-							i = len(u)
 						}
 						break
 					}
-					if k == len(u)-1 {
-						i = len(u)
-					}
+				}
+				if !skip && !inSkip() {
+					appendTextRange(contentStart, contentEnd)
 				}
 				textStart = i
 				continue

@@ -121,29 +121,68 @@ func optBool(m map[string]any, key string) (bool, bool) {
 
 // --- 1. no-em-dash ----------------------------------------------------------
 
+// NoEmDashOptions configures the no-em-dash rule.
+type NoEmDashOptions struct {
+	FlagEnDash       bool
+	FlagDoubleHyphen bool
+}
+
 type noEmDashRule struct{}
 
 func (noEmDashRule) ID() string          { return "no-em-dash" }
 func (noEmDashRule) Description() string { return "Ban the em-dash character in marketing copy" }
 func (noEmDashRule) Help() string        { return emDashHelp }
 func (noEmDashRule) Check(in RuleInput) []Finding {
+	flagEnDash, flagDoubleHyphen := false, false
+	switch o := in.Options.(type) {
+	case NoEmDashOptions:
+		flagEnDash = o.FlagEnDash
+		flagDoubleHyphen = o.FlagDoubleHyphen
+	case *NoEmDashOptions:
+		if o != nil {
+			flagEnDash = o.FlagEnDash
+			flagDoubleHyphen = o.FlagDoubleHyphen
+		}
+	case map[string]any:
+		flagEnDash, _ = optBool(o, "flagEnDash")
+		flagDoubleHyphen, _ = optBool(o, "flagDoubleHyphen")
+	}
 	t := newJSText(in.Text)
 	var out []Finding
+	add := func(u, width int, message string) {
+		start, end, ok := in.mapRange(u, u+width)
+		if !ok {
+			return
+		}
+		out = append(out, Finding{
+			RuleID:   "no-em-dash",
+			Severity: "error",
+			Message:  message,
+			Help:     emDashHelp,
+			Start:    start,
+			End:      end,
+		})
+	}
 	for i, r := range t.s {
 		if r == '—' {
-			u := t.unitAt[i]
-			start, end, ok := in.mapRange(u, u+1)
-			if !ok {
-				continue
+			add(t.unitAt[i], 1, "use a sentence break instead of an em-dash")
+		}
+	}
+	if flagEnDash {
+		for i, r := range t.s {
+			if r == '–' {
+				add(t.unitAt[i], 1, "use a hyphen instead of an en-dash")
 			}
-			out = append(out, Finding{
-				RuleID:   "no-em-dash",
-				Severity: "error",
-				Message:  "use a sentence break instead of an em-dash",
-				Help:     emDashHelp,
-				Start:    start,
-				End:      end,
-			})
+		}
+	}
+	if flagDoubleHyphen {
+		for i := 0; i+1 < len(t.s); {
+			if t.s[i] == '-' && t.s[i+1] == '-' {
+				add(t.unitAt[i], 2, "use a sentence break instead of --")
+				i += 2
+			} else {
+				i++
+			}
 		}
 	}
 	return out

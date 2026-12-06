@@ -287,6 +287,9 @@ func TestFullJSParity(t *testing.T) {
 			if got != row.Response {
 				t.Errorf("voice %s:\ngot:  %s\nwant: %s", row.Request, got, row.Response)
 			}
+
+		default:
+			t.Fatalf("unknown golden row kind %q", row.Kind)
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -298,5 +301,134 @@ func TestFullJSParity(t *testing.T) {
 	}
 	if len(examples) > 0 {
 		t.Errorf("mismatches:\n%s", strings.Join(examples, "\n"))
+	}
+}
+
+func TestVoiceProfileNonPhraseOverridePreservesRule(t *testing.T) {
+	pr, err := CreatePresetProfile(ChatProfileID, map[string]RuleSetting{
+		"no-em-dash": {Severity: "error", Allow: []string{"anything"}},
+	})
+	if err != nil {
+		t.Fatalf("CreatePresetProfile: %v", err)
+	}
+	pr.id = "custom-emdash"
+	pr.inner.id = "custom-emdash"
+	got := ReviewTextWithProfiles(`{"version":1,"text":"Hello — world.","profile":"custom-emdash"}`, pr)
+	if !strings.Contains(got, `rule=no-em-dash`) {
+		t.Fatalf("expected no-em-dash finding to be preserved, got: %s", got)
+	}
+}
+
+func TestVoiceProfileAllowListExactCaseFolding(t *testing.T) {
+	vp, err := ParseVoiceProfile([]byte(`{
+		"version": 1,
+		"id": "exact-space",
+		"rules": {
+			"chat-no-formal-language": ["warn", {
+				"phrases": ["Kindly  respond"],
+				"allow": ["kindly respond"]
+			}]
+		}
+	}`))
+	if err != nil {
+		t.Fatalf("ParseVoiceProfile: %v", err)
+	}
+	got := ReviewTextWithProfiles(`{"version":1,"text":"Kindly respond tomorrow.","profile":"exact-space"}`, vp)
+	if !strings.Contains(got, `rule=chat-no-formal-language`) {
+		t.Fatalf("expected phrase with double space not to be suppressed by single-space allow entry, got: %s", got)
+	}
+}
+
+func TestNoEmDashOptions(t *testing.T) {
+	r, ok := DefaultRule("no-em-dash")
+	if !ok {
+		t.Fatal("missing no-em-dash")
+	}
+	text := "a — b – c -- d"
+	// Default: only em-dash.
+	if got := r.Check(RuleInput{Text: text}); len(got) != 1 || got[0].Message != "use a sentence break instead of an em-dash" {
+		t.Fatalf("default findings: %+v", got)
+	}
+	// Map options: en-dash + double-hyphen.
+	gotMap := r.Check(RuleInput{Text: text, Options: map[string]any{"flagEnDash": true, "flagDoubleHyphen": true}})
+	if len(gotMap) != 3 {
+		t.Fatalf("expected 3 findings with map options, got %d: %+v", len(gotMap), gotMap)
+	}
+	if gotMap[1].Message != "use a hyphen instead of an en-dash" || gotMap[1].Start != 6 || gotMap[1].End != 7 {
+		t.Fatalf("unexpected en-dash finding: %+v", gotMap[1])
+	}
+	if gotMap[2].Message != "use a sentence break instead of --" || gotMap[2].Start != 10 || gotMap[2].End != 12 {
+		t.Fatalf("unexpected double-hyphen finding: %+v", gotMap[2])
+	}
+	// Struct options.
+	gotStruct := r.Check(RuleInput{Text: text, Options: NoEmDashOptions{FlagEnDash: true, FlagDoubleHyphen: true}})
+	if !reflect.DeepEqual(gotStruct, gotMap) {
+		t.Fatalf("struct options mismatch:\ngot:  %+v\nwant: %+v", gotStruct, gotMap)
+	}
+}
+
+func TestHTMLRawTextElementsExtracted(t *testing.T) {
+	src := `<title>Hello &amp; <b>world</b></title><textarea>Draft <em>copy</em></textarea><xmp>Raw <tag> text</xmp><script>const x = "skip";</script><style>.a { color: red; }</style>`
+	segs, err := HTMLAdapter().Extract("page.html", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var joined strings.Builder
+	for _, s := range segs {
+		joined.WriteString(s.Text)
+	}
+	out := joined.String()
+	for _, want := range []string{"Hello & <b>world</b>", "Draft <em>copy</em>", "Raw <tag> text"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in extracted HTML prose, got %q", want, out)
+		}
+	}
+	for _, unwanted := range []string{"const x", "color: red"} {
+		if strings.Contains(out, unwanted) {
+			t.Fatalf("unexpected script/style text %q in extracted HTML prose: %q", unwanted, out)
+		}
+	}
+}
+
+func TestJSXBracedUnicodeEscapeAndLiteralLessThan(t *testing.T) {
+	src := `export function C() { return <div>{"caf\u{1F600}"}<span>a < b</span></div> }`
+	segs, err := ReactAdapter(JSXAdapterOptions{}).Extract("C.tsx", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundEmoji := false
+	spanTexts := []string{}
+	for _, s := range segs {
+		if s.Text == "caf😀" {
+			foundEmoji = true
+		}
+		if strings.Contains(s.Text, "a ") || strings.Contains(s.Text, "< b") {
+			spanTexts = append(spanTexts, s.Text)
+		}
+	}
+	if !foundEmoji {
+		t.Fatalf("expected braced unicode escape caf😀 in segments: %+v", segs)
+	}
+	if strings.Join(spanTexts, "") != "a < b" {
+		t.Fatalf("expected non-duplicated JSX literal '<' text %q, got %v", "a < b", spanTexts)
+	}
+}
+
+func TestMarkdownAutolinkSourceMapping(t *testing.T) {
+	src := "---\ntitle: Demo\n---\n\nVisit <https://example.com> soon.\n"
+	segs, err := MarkdownAdapter().Extract("doc.md", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(segs) != 2 {
+		t.Fatalf("expected 2 segments around autolink, got %d: %+v", len(segs), segs)
+	}
+	wantBefore := strings.Index(src, "Visit")
+	wantAfter := strings.Index(src, " soon.")
+	if segs[0].SourceMap[0] != wantBefore {
+		t.Fatalf("before-autolink start got %d, want %d", segs[0].SourceMap[0], wantBefore)
+	}
+	if segs[1].SourceMap[0] != wantAfter {
+		t.Fatalf("after-autolink start got %d, want %d", segs[1].SourceMap[0], wantAfter)
 	}
 }

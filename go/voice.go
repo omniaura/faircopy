@@ -159,7 +159,8 @@ func CreatePresetProfile(presetID string, overrides map[string]RuleSetting) (*Pr
 }
 
 func resolvePresetRuleWithOptions(e presetEntry, allow, extra []string) *rule {
-	if len(allow) == 0 && len(extra) == 0 {
+	baseList := catalogPhrases(e.catalog)
+	if baseList == nil || (len(allow) == 0 && len(extra) == 0) {
 		r := ruleCatalog[e.catalog]
 		if e.presented {
 			msg, help := e.message, e.help
@@ -173,21 +174,29 @@ func resolvePresetRuleWithOptions(e presetEntry, allow, extra []string) *rule {
 		}
 		return r
 	}
-	baseList := catalogPhrases(e.catalog)
 	allowed := map[string]bool{}
 	for _, a := range allow {
-		allowed[normalizeSpaceLower(a)] = true
+		allowed[strings.ToLower(a)] = true
 	}
+	seen := map[string]bool{}
 	var merged []string
-	for _, p := range baseList {
-		if !allowed[normalizeSpaceLower(p)] {
+	addCandidate := func(p string) {
+		if seen[p] {
+			return
+		}
+		seen[p] = true
+		if strings.TrimFunc(p, isJSSpace) == "" {
+			return
+		}
+		if !allowed[strings.ToLower(p)] {
 			merged = append(merged, p)
 		}
+	}
+	for _, p := range baseList {
+		addCandidate(p)
 	}
 	for _, p := range extra {
-		if !allowed[normalizeSpaceLower(p)] {
-			merged = append(merged, p)
-		}
+		addCandidate(p)
 	}
 	baseRule := ruleCatalog[e.catalog]
 	msg, help := e.message, e.help
@@ -211,10 +220,6 @@ func catalogPhrases(catalog string) []string {
 	default:
 		return nil
 	}
-}
-
-func normalizeSpaceLower(s string) string {
-	return strings.ToLower(collapseWhitespace(s))
 }
 
 // ReviewTextWithProfiles runs the version 1 reviewTextJSON contract against
