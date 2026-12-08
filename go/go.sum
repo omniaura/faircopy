@@ -1,4 +1,4 @@
-github.com/omniaura/compromise-go v0.0.0-20261206173205-9d21186df93f h1:n6kl8QaF3Sa8R8e6P+W0UEbluPe7kjZIy4iMbYX6iCA=
-github.com/omniaura/compromise-go v0.0.0-20261206173205-9d21186df93f/go.mod h1:76blh1nt9DcL3ktNo3XaAHQ/zoS+0gAMHqQ9xk4RXwI=
+github.com/omniaura/compromise-go v0.1.0 h1:fwuPXcfjU8EOzbEj48ivJTbWbE+0ujU1SbpfuLNtdh4=
+github.com/omniaura/compromise-go v0.1.0/go.mod h1:76blh1nt9DcL3ktNo3XaAHQ/zoS+0gAMHqQ9xk4RXwI=
 github.com/yuin/goldmark v1.8.7 h1:XT/tNqCIbabh0ln675w4x3dv04kQBKi8NwYqi9IJaxI=
 github.com/yuin/goldmark v1.8.7/go.mod h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg=
