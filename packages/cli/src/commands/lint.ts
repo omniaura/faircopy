@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { appendFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import {
@@ -8,18 +8,18 @@ import {
   lintFileWithCoverage,
   parseSeverity,
   ConfigError,
-  formatAgentCompact,
-  createLineIndex,
 } from '@faircopy/core'
 import type { Diagnostic, FileCoverage, ResolvedRule } from '@faircopy/core'
-import { formatPretty } from '../reporters/pretty.js'
+import { formatGithubSummary, githubBlobUrl } from '../reporters/github.js'
+import { FORMATS, formatResults, inReadingOrder, isFormat } from '../reporters/index.js'
 import { loadRuleRegistries, resolveRuleInRegistries } from '../rule-loader.js'
+import { version } from '../version.js'
 
 export interface LintOptions {
   config?: string
   format?: string
   quiet?: boolean
-  maxWarnings?: string
+  maxWarnings?: string | number
   color?: boolean
 }
 
@@ -33,6 +33,19 @@ export interface FileResult {
 export async function runLint(files: string[], options: LintOptions): Promise<void> {
   const cwd = process.cwd()
   const start = performance.now()
+
+  const format = options.format ?? 'pretty'
+  if (!isFormat(format)) {
+    process.stderr.write(`error: unknown format "${format}"; use one of ${FORMATS.join(', ')}\n`)
+    process.exit(2)
+    return
+  }
+  const maxWarnings = options.maxWarnings === undefined ? Infinity : Number(options.maxWarnings)
+  if (Number.isNaN(maxWarnings)) {
+    process.stderr.write(`error: --max-warnings needs a number, not "${options.maxWarnings}"\n`)
+    process.exit(2)
+    return
+  }
 
   let config: Awaited<ReturnType<typeof loadConfig>>['config']
   let configPath: string
@@ -104,32 +117,21 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
     return
   }
 
-  const elapsed = Math.round(performance.now() - start)
-  const fmt = options.format ?? 'pretty'
-
-  if (fmt === 'json') {
-    process.stdout.write(JSON.stringify(results.flatMap(r => r.diagnostics), null, 2) + '\n')
-  } else if (fmt === 'github') {
-    for (const { filePath, diagnostics, source } of results) {
-      const lines = createLineIndex(source)
-      for (const d of diagnostics) {
-        const { line, col } = lines.at(d.range.start)
-        const level = d.severity === 'error' ? 'error' : 'warning'
-        process.stdout.write(`::${level} file=${filePath},line=${line},col=${col}::${d.message}\n`)
-      }
-    }
-  } else if (fmt === 'compact') {
-    for (const { filePath, diagnostics, source } of results) {
-      const lines = createLineIndex(source)
-      for (const d of diagnostics) {
-        const { line, col } = lines.at(d.range.start)
-        process.stdout.write(`${filePath}:${line}:${col} ${d.severity} [${d.ruleId}] ${d.message}\n`)
-      }
-    }
-  } else if (fmt === 'agent-compact') {
-    process.stdout.write(formatAgentCompact(results, { ...config.output?.agentCompact, includeFile: true }) + '\n')
-  } else {
-    process.stdout.write(formatPretty(results, elapsed) + '\n')
+  const root = process.env['GITHUB_WORKSPACE'] || cwd
+  process.stdout.write(formatResults(format, results, {
+    rules: resolvedRules,
+    root,
+    version,
+    elapsedMs: Math.round(performance.now() - start),
+    agentCompact: config.output?.agentCompact,
+  }))
+  const summaryPath = process.env['GITHUB_STEP_SUMMARY']
+  if (format === 'github' && summaryPath) {
+    const summary = formatGithubSummary(inReadingOrder(results), root, githubBlobUrl(process.env))
+    // The page is a copy of what was printed, so losing it doesn't fail the run.
+    await appendFile(summaryPath, summary).catch((error: Error) => {
+      process.stderr.write(`warn: could not write the step summary: ${error.message}\n`)
+    })
   }
 
   let errorCount = 0
@@ -141,8 +143,7 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
     }
   }
 
-  const maxWarnings = options.maxWarnings !== undefined ? Number(options.maxWarnings) : undefined
-  if (errorCount > 0 || (maxWarnings !== undefined && warnCount > maxWarnings)) {
+  if (errorCount > 0 || warnCount > maxWarnings) {
     process.exit(1)
   }
 }
