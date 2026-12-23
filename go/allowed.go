@@ -107,8 +107,8 @@ func allowedPhraseMatches(phrase, units string) [][]int {
 	phrase = newJSText(strings.TrimFunc(phrase, isJSSpace)).units
 	words := reJSWhitespace.ReplaceAllLiteralString(escapeRegexLiteral(phrase), sp+`+`)
 	re := regexp.MustCompile(`(?i)` + words)
-	first, _ := utf8.DecodeRuneInString(phrase)
-	last, _ := utf8.DecodeLastRuneInString(phrase)
+	first, _ := firstRune(phrase)
+	last := lastRune(phrase)
 
 	var matches [][]int
 	for from := 0; from < len(units); {
@@ -117,10 +117,9 @@ func allowedPhraseMatches(phrase, units string) [][]int {
 			break
 		}
 		start, end := from+m[0], from+m[1]
-		before, _ := utf8.DecodeLastRuneInString(units[:start])
-		after, size := utf8.DecodeRuneInString(units[end:])
-		if isWordRune(first) && start > 0 && isWordRune(before) || isWordRune(last) && size > 0 && isWordRune(after) {
-			_, size = utf8.DecodeRuneInString(units[start:])
+		after, _ := firstRune(units[end:])
+		if isWordRune(first) && isWordRune(lastRune(units[:start])) || isWordRune(last) && isWordRune(after) {
+			_, size := firstRune(units[start:])
 			from = start + size
 			continue
 		}
@@ -128,6 +127,28 @@ func allowedPhraseMatches(phrase, units string) [][]int {
 		from = end
 	}
 	return matches
+}
+
+// firstRune reads the first character of units, putting the two halves of a
+// surrogate pair back together, and says how many bytes it takes.
+func firstRune(units string) (rune, int) {
+	r, size := utf8.DecodeRuneInString(units)
+	if r >= highStandIn && r < lowStandIn {
+		if low, more := utf8.DecodeRuneInString(units[size:]); low >= lowStandIn && low < lowStandIn+0x400 {
+			return 0x10000 + (r-highStandIn)<<10 + low - lowStandIn, size + more
+		}
+	}
+	return r, size
+}
+
+func lastRune(units string) rune {
+	r, size := utf8.DecodeLastRuneInString(units)
+	if r >= lowStandIn && r < lowStandIn+0x400 {
+		if high, _ := utf8.DecodeLastRuneInString(units[:len(units)-size]); high >= highStandIn && high < lowStandIn {
+			return 0x10000 + (high-highStandIn)<<10 + r - lowStandIn
+		}
+	}
+	return r
 }
 
 func isWordByte(c byte) bool {

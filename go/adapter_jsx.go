@@ -479,6 +479,31 @@ func (p *jsxParser) skipRegExp(i, limit int) int {
 	return i
 }
 
+// lineCommentBefore finds where a `//` comment that covers i starts, or -1. It
+// reads the line up to i, so that a `//` inside a string isn't taken for one.
+func (p *jsxParser) lineCommentBefore(i int) int {
+	first := i
+	for first > 0 && p.u[first-1] != '\n' {
+		first--
+	}
+	quote := rune(0)
+	for k := first; k < i; k++ {
+		switch ch := rune(p.u[k]); {
+		case quote != 0 && ch == '\\':
+			k++
+		case quote != 0:
+			if ch == quote {
+				quote = 0
+			}
+		case ch == '"' || ch == '\'' || ch == '`':
+			quote = ch
+		case ch == '/' && p.u[k+1] == '/' && (k == first || p.u[k-1] != ':'):
+			return k
+		}
+	}
+	return -1
+}
+
 // prevTokenAllowsJSX checks whether '<' can begin a JSX element/fragment
 // (versus a TypeScript generic or less-than comparison).
 func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
@@ -497,13 +522,8 @@ func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
 			i = k - 2
 			continue
 		}
-		// Skip backwards over a line that is only a comment.
-		first := i
-		for first > 0 && p.u[first-1] != '\n' {
-			first--
-		}
-		if first = p.skipSpaces(first, i); unitsHasPrefix(p.u, first, "//") {
-			i = first - 1
+		if comment := p.lineCommentBefore(i); comment >= 0 {
+			i = comment - 1
 			continue
 		}
 		break

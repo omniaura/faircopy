@@ -16,12 +16,16 @@ func TestAllowedPhrasesMatchWholeWordsOfAnyLanguage(t *testing.T) {
 		{"(best)", "the (best) one", []string{"(best)"}},
 		{"best café", "Best cafés, best CAFÉ", []string{"best CAFÉ"}},
 		{"étoile best", "préétoile best, étoile best", []string{"étoile best"}},
+		{"best", "best𝖠 𝖠best best", []string{"best"}},
+		{"𝖠", "𝖠s s𝖠", nil},
+		{"best 🎉", "best 🎉s", []string{newJSText("best 🎉").units}},
 		{"a a", "xa a a", []string{"a a"}},
 	}
 	for _, tc := range cases {
 		var got []string
-		for _, m := range allowedPhraseMatches(tc.phrase, tc.text) {
-			got = append(got, tc.text[m[0]:m[1]])
+		units := newJSText(tc.text).units
+		for _, m := range allowedPhraseMatches(tc.phrase, units) {
+			got = append(got, units[m[0]:m[1]])
 		}
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%q in %q: got %q, want %q", tc.phrase, tc.text, got, tc.want)
