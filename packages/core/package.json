@@ -26,10 +26,12 @@
   },
   "dependencies": {
     "globby": "^16.2.0",
-    "jiti": "^2.6.1"
+    "jiti": "^2.6.1",
+    "picomatch": "^4.0.7"
   },
   "devDependencies": {
     "@types/node": "^25.6.0",
+    "@types/picomatch": "^4.0.3",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3"
   },

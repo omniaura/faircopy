@@ -1,7 +1,7 @@
 {
   "name": "@faircopy/cli",
   "version": "1.28.1",
-  "description": "CLI for faircopy — faircopy lint, fix, explain",
+  "description": "CLI for faircopy — faircopy init, lint, rules, explain",
   "type": "module",
   "bin": {
     "faircopy": "./dist/cli.js"

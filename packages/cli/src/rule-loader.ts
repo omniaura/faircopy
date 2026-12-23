@@ -16,9 +16,20 @@ export type RuleLookupResult =
   | { status: 'not-found' }
   | { status: 'ambiguous'; packageNames: string[] }
 
-export async function loadRuleRegistries(ruleIds: string[], rulesets: string[] = []): Promise<LoadedRegistry[]> {
+export interface LoadRegistriesOptions {
+  /** How to import a ruleset that this package can't find itself. */
+  load?: (packageName: string) => Promise<unknown>
+  /** Told about each ruleset that could not be loaded. */
+  onError?: (packageName: string, reason: string) => void
+}
+
+export async function loadRuleRegistries(
+  ruleIds: string[],
+  rulesets: string[] = [],
+  options: LoadRegistriesOptions = {},
+): Promise<LoadedRegistry[]> {
   const packageNames = getRulePackageNames(ruleIds, rulesets)
-  const registries = await Promise.all(packageNames.map(loadRegistry))
+  const registries = await Promise.all(packageNames.map(name => loadRegistry(name, options)))
   return registries.filter((registry): registry is LoadedRegistry => registry !== null)
 }
 
@@ -53,20 +64,31 @@ export function getRuleName(ruleId: string): string {
   return slashIndex === -1 ? ruleId : ruleId.slice(slashIndex + 1)
 }
 
-async function loadRegistry(packageName: string): Promise<LoadedRegistry | null> {
+async function loadRegistry(packageName: string, options: LoadRegistriesOptions): Promise<LoadedRegistry | null> {
+  let mod: RuleModule
   try {
-    const mod = await import(packageName) as RuleModule
-    if (mod[REGISTRY_EXPORT_NAME] instanceof Map) {
-      return {
-        packageName,
-        registry: mod[REGISTRY_EXPORT_NAME],
-      }
-    }
-  } catch {
+    mod = await importRuleset(packageName, options.load) as RuleModule
+  } catch (error) {
+    options.onError?.(packageName, (error as Error).message.split('\n')[0]!)
     return null
   }
 
-  return null
+  if (!(mod[REGISTRY_EXPORT_NAME] instanceof Map)) {
+    options.onError?.(packageName, `it has no "${REGISTRY_EXPORT_NAME}" export`)
+    return null
+  }
+  return { packageName, registry: mod[REGISTRY_EXPORT_NAME] }
+}
+
+async function importRuleset(packageName: string, load: LoadRegistriesOptions['load']): Promise<unknown> {
+  // A relative path means nothing here, only from the config that names it.
+  if (load && packageName.startsWith('.')) return load(packageName)
+  try {
+    return await import(packageName)
+  } catch (error) {
+    if (!load) throw error
+    return load(packageName)
+  }
 }
 
 export function findRuleInRegistries(ruleId: string, registries: LoadedRegistry[]): Rule | null {
