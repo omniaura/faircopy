@@ -160,7 +160,7 @@ Install the plugin to get a stop hook (blocks the turn if lint errors are found)
 | `no-em-dash` | Ban `—` in marketing copy |
 | `no-weasel-words` | Ban `actually`, `truly`, `really`, `literally` |
 | `no-rhetorical-scaffolding` | Ban `X is Y, not Z`, `Without X / With X`, and standalone `That distinction matters.` announcements |
-| `no-filler-words` | Ban filler such as `simply` and `basically` |
+| `no-filler-words` | Ban filler words, `just` unless you list others |
 | `no-cliches` | Flag overused phrases |
 | `no-redundant-phrases` | Flag wordy phrases such as `in order to` |
 | `no-non-inclusive-language` | Flag non-inclusive terms and suggest neutral ones |
