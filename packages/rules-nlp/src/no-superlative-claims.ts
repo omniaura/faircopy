@@ -18,7 +18,7 @@ const DEFAULT_PHRASES = [
 
 /** A place, a habit or a sign-off rather than a claim. */
 const EVERYDAY = new RegExp([
-  String.raw`\b(?:at|to|from|near|on|off)\s+(?:the\s+)?(?:very\s+)?top\s*(?:$|[.,;:!?)]|(?:of|and|or|in|for|with|when|if|so|to|until|while|as)\b)`,
+  String.raw`\b(?:at|to|from|near|on|off)\s+(?:the\s+)?(?:very\s+)?top\s*(?:$|[.,;:!?)\r\n]|(?:of|and|or|in|for|with|when|if|so|to|until|while|as)\b)`,
   String.raw`\btop[\s-]+(?:\d+|left|right|center|corner|half|level|row|edge|bar|menu|nav|navigation|section|margin|padding|of\s+the)\b`,
   String.raw`\btop\s+to\s+bottom\b`,
   String.raw`\bbest[\s-]+(?:practices?|regards|wishes|efforts?|guess|before|case|of\s+luck)\b`,
