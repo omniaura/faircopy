@@ -20,7 +20,7 @@ async function flagged(rule, text) {
 
 const CASES = {
   'no-superlative-claims': {
-    fine: ['Back to the top', 'Pin to top.', 'By OWASP Top 10', 'Best practices', 'Do your best.', 'Strip the leading zeros.', 'It sits on top of the stack.'],
+    fine: ['Back to the top', 'Pin to top.', 'Jump to the top\nSee details.', 'By OWASP Top 10', 'Best practices', 'Do your best.', 'Strip the leading zeros.', 'It sits on top of the stack.'],
     flagged: { 'The best app': ['best'], 'A top agency': ['top'], 'Our leading platform': ['leading'], 'The best best practices': ['best'] },
   },
   'no-vague-quantifiers': {

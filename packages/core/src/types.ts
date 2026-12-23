@@ -107,9 +107,9 @@ export interface Rule<Opts = unknown> {
   /** Options schema — validated at config-load time. */
   readonly optionsSchema?: OptionsSchema<Opts>
   /**
-   * What the rule uses for each option that isn't set. Name every option here,
-   * with `undefined` for one that has no default: the CLI takes an option that
-   * isn't listed for a typing mistake.
+   * What the rule uses for each option that isn't set. Name every option here:
+   * the CLI takes one that isn't listed for a typing mistake, and reads what
+   * kind of value an option takes from its default.
    */
   readonly defaults?: Opts
   /** Long help string, printed by `faircopy explain <rule-id>`. */

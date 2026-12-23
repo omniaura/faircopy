@@ -88,7 +88,7 @@ function readLayer(
       problems.push(unknownRule(id, registries))
       continue
     }
-    const usable = name === '*' ? checked : checkOptions(id, rules, checked, problems)
+    const usable = checkOptions(id, name === '*' ? [] : rules, checked, problems)
     for (const rule of rules) set.set(rule, usable)
   }
   return set
@@ -121,21 +121,30 @@ function checkSeverity(id: string, setting: RuleConfig, problems: string[]): Rul
   return null
 }
 
-/** The setting without options of the wrong type, which a rule would misread. */
+/**
+ * The setting without options of the wrong type, which a rule would misread.
+ * With no defaults to compare with, only the options every rule has are checked.
+ */
 function checkOptions(id: string, rules: Rule[], setting: RuleConfig, problems: string[]): RuleConfig {
   if (!Array.isArray(setting) || !isRecord(setting[1])) return setting
   const options = { ...setting[1] }
   // Two rulesets can give a rule of the same name different options.
   const defaults = rules.map(rule => rule.defaults).filter(isRecord)
-  if (defaults.length === 0) return setting
   const known = new Set([...defaults.flatMap(Object.keys), ...SHARED_OPTIONS])
 
   for (const [name, value] of Object.entries(options)) {
+    if (SHARED_OPTIONS.includes(name)) {
+      if (value === undefined || Array.isArray(value) && value.every(entry => typeof entry === 'string')) continue
+      problems.push(`option "${name}" of rule "${id}" should be a list of strings`)
+      delete options[name]
+      continue
+    }
+    if (defaults.length === 0) continue
     if (!known.has(name)) {
       problems.push(`rule "${id}" has no option "${name}"${didYouMean(name, known)}`)
       continue
     }
-    const standard = SHARED_OPTIONS.includes(name) ? [] : defaults.find(entry => name in entry)?.[name]
+    const standard = defaults.find(entry => name in entry)?.[name]
     if (value === undefined || standard === undefined) continue
     const expected = kindOf(standard)
     if (kindOf(value) !== expected) {

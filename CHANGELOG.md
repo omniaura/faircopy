@@ -1,3 +1,19 @@
+# [1.29.0](https://github.com/omniaura/faircopy/compare/v1.28.2...v1.29.0) (2026-12-23)
+
+
+### Features
+
+* **cli:** name files in JSON, show every finding on GitHub, and add SARIF ([#56](https://github.com/omniaura/faircopy/issues/56)) ([5780e7a](https://github.com/omniaura/faircopy/commit/5780e7a5dd643a67bf0f7dea99a86501912c57f1))
+* **react,solid:** read text inside conditions, lists and props ([#54](https://github.com/omniaura/faircopy/issues/54)) ([130c864](https://github.com/omniaura/faircopy/commit/130c8647ebd7e046416404a1bd74cc9e0240037b))
+* **rules:** leave everyday phrases alone, and allow a phrase on any rule ([#55](https://github.com/omniaura/faircopy/issues/55)) ([da569a4](https://github.com/omniaura/faircopy/commit/da569a4a7dc630ba514db38e57ac95592bc99302))
+
+## [1.28.2](https://github.com/omniaura/faircopy/compare/v1.28.1...v1.28.2) (2026-12-23)
+
+
+### Performance Improvements
+
+* parse each passage once instead of once per rule ([#53](https://github.com/omniaura/faircopy/issues/53)) ([b60424f](https://github.com/omniaura/faircopy/commit/b60424f630950c260436607413137fdaf674b221))
+
 ## [1.28.1](https://github.com/omniaura/faircopy/compare/v1.28.0...v1.28.1) (2026-12-23)
 
 

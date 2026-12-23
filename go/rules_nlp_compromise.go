@@ -1058,7 +1058,7 @@ func (noOverusedAdverbsRule) Check(in RuleInput) []Finding {
 		allowed[jsLower(a)] = true
 	}
 	var advFilter map[string]bool
-	if filterList != nil {
+	if len(filterList) > 0 {
 		advFilter = map[string]bool{}
 		for _, a := range filterList {
 			advFilter[jsLower(a)] = true
