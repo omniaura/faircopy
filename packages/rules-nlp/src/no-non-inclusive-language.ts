@@ -91,6 +91,7 @@ function getOccurrenceFromMatch(entry: JsonMatch, originalText: string): MatchOc
 export const noNonInclusiveLanguage: Rule<NoNonInclusiveLanguageOptions> = {
   id: 'no-non-inclusive-language-nlp',
   description: 'Flag non-inclusive terms and suggest neutral alternatives using NLP-aware matching',
+  subject: 'inclusive-language',
   defaults: { terms: DEFAULT_TERMS, allowedTerms: [] },
   help: 'Non-inclusive terms can alienate readers. Replace them with neutral alternatives that name the same idea without relying on identity, ability, or historical power metaphors.',
 

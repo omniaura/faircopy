@@ -19,6 +19,7 @@ const DEFAULT_PHRASES = [
 export const noJargon: Rule<NoJargonOptions> = {
   id: 'no-jargon',
   description: 'Flag business jargon and vague workplace idioms',
+  subject: 'stock-phrase',
   defaults: { phrases: DEFAULT_PHRASES },
   help: 'Jargon makes copy sound generic. Replace it with the specific action, technical behavior, or customer outcome, or tune the phrase list for terms that are legitimate in your context.',
 

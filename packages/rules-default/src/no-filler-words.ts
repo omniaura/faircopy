@@ -15,6 +15,7 @@ const EVERYDAY = new RegExp([
 export const noFillerWords: Rule<NoFillerWordsOptions> = {
   id: 'no-filler-words',
   description: 'Ban filler words that pad out a sentence without adding meaning',
+  subject: 'filler',
   defaults: { words: DEFAULT_WORDS },
   help: 'Filler words like "just" dilute your claim. ' +
     'Remove the word; if the sentence then feels too blunt, ' +

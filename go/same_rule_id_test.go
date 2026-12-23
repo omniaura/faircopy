@@ -62,3 +62,43 @@ func TestRulesSharingAnIDReportOverlappingTextOnce(t *testing.T) {
 		})
 	}
 }
+
+type subjectFixture struct {
+	fixtureRule
+	id, subject string
+}
+
+func (r subjectFixture) ID() string      { return r.id }
+func (r subjectFixture) Subject() string { return r.subject }
+func (r subjectFixture) Check(in RuleInput) []Finding {
+	found := r.fixtureRule.Check(in)
+	for i := range found {
+		found[i].RuleID = r.id
+	}
+	return found
+}
+
+func TestRulesWithTheSameSubjectReportOverlappingTextOnce(t *testing.T) {
+	const source = "The page was approved and the plan was sent."
+	rule := func(id, subject, severity string, phrases ...string) ResolvedRule {
+		return ResolvedRule{Rule: subjectFixture{fixtureRule{id, phrases}, id, subject}, Severity: severity}
+	}
+	found, err := LintFile("a.txt", source, []Adapter{wholeTextAdapter{}}, []ResolvedRule{
+		rule("weasel", "filler", "warn", "was approved"),
+		rule("hedge", "filler", "error", "approved", "was sent"),
+		rule("long", "length", "warn", source),
+		rule("weak", "", "warn", "approved"),
+		rule("other", "", "warn", "approved"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range found {
+		got = append(got, f.Message+":"+f.Severity)
+	}
+	want := []string{"hedge:error", "hedge:error", "long:warn", "weak:warn", "other:warn"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}

@@ -30,6 +30,7 @@ const EVERYDAY = new RegExp([
 export const noSuperlativeClaims: Rule<NoSuperlativeClaimsOptions> = {
   id: 'no-superlative-claims',
   description: 'Flag unproven superlatives and market-positioning claims',
+  subject: 'stock-phrase',
   defaults: { phrases: DEFAULT_PHRASES },
   help: 'Superlative claims need proof. Replace broad market-positioning words with evidence, scope, or a concrete product behavior.',
   everyday: EVERYDAY,

@@ -15,6 +15,7 @@ const DEFAULT_OPTIONS: Required<NoComplexSentencesOptions> = {
 export const noComplexSentences: Rule<NoComplexSentencesOptions> = {
   id: 'no-complex-sentences',
   description: 'Flag individual sentences whose Flesch-Kincaid grade level exceeds a target',
+  subject: 'sentence-length',
   defaults: { ...DEFAULT_OPTIONS },
   help: 'Long, syllable-dense sentences are hard to read. Break them into shorter sentences that each make one point.',
 

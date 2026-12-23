@@ -90,6 +90,12 @@ contain something it looks for and are fine, such as "learn more" for a rule
 about comparatives. The runner leaves out a finding inside a longer everyday
 phrase, and one inside any phrase in the rule's `allowedPhrases` option.
 
+A `Rule` can also name its `subject`, the kind of problem it finds. When rules
+with the same subject flag overlapping text, the runner reports it once: the
+more severe finding, or the one from the rule that is listed first. The built-in
+subjects are `filler`, `stock-phrase`, `inclusive-language` and
+`sentence-length`.
+
 ## Agent Output
 
 `@faircopy/core/reporting` exposes reusable formatters for CLI, docs, and integrations:

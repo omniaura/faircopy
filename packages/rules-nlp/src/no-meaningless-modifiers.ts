@@ -20,6 +20,7 @@ const DEFAULT_MODIFIERS = [
 export const noMeaninglessModifiers: Rule<NoMeaninglessModifiersOptions> = {
   id: 'no-meaningless-modifiers',
   description: 'Flag intensifiers that add no information',
+  subject: 'filler',
   defaults: { modifiers: DEFAULT_MODIFIERS },
   help: 'Meaningless modifiers inflate a claim without adding evidence. Delete the modifier, replace it with a concrete detail, or opt out specific words such as "clearly" and "obviously" when they are part of your voice.',
 

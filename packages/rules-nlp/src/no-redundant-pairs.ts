@@ -19,6 +19,7 @@ const DEFAULT_PHRASES = [
 export const noRedundantPairs: Rule<NoRedundantPairsOptions> = {
   id: 'no-redundant-pairs',
   description: 'Flag redundant word pairs and padded fixed phrases',
+  subject: 'stock-phrase',
   defaults: { phrases: DEFAULT_PHRASES },
   help: 'Redundant pairs repeat the same idea twice. Keep the stronger word or replace the phrase with a more specific claim.',
 

@@ -87,6 +87,7 @@ function getOccurrenceFromMatch(
 export const noLlmSpeak: Rule<NoLlmSpeakOptions> = {
   id: 'no-llm-speak',
   description: 'Flag phrases commonly overused by LLMs and suggest concrete alternatives',
+  subject: 'stock-phrase',
   defaults: { phrases: DEFAULT_PHRASES, allowedPhrases: [] },
   help: 'LLM-speak uses padded, abstract phrases that sound authoritative without saying much. Replace them with direct verbs, concrete nouns, or delete them entirely.',
 

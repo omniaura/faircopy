@@ -46,6 +46,7 @@ interface ConjunctionPattern {
 export const noOverlyComplexSentences: Rule<NoOverlyComplexSentencesOptions> = {
   id: 'no-overly-complex-sentences',
   description: 'Flag sentences with too many coordinating or subordinating conjunctions',
+  subject: 'sentence-length',
   defaults: {
     maxConjunctions: DEFAULT_MAX_CONJUNCTIONS,
     maxCoordinating: DEFAULT_MAX_COORDINATING,

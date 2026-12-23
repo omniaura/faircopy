@@ -65,6 +65,7 @@ function buildPattern(intensifiers: string[], absolutes: string[]): RegExp {
 export const noAbsoluteIntensifiers: Rule<NoAbsoluteIntensifiersOptions> = {
   id: 'no-absolute-intensifiers',
   description: 'Flag intensifiers before absolute adjectives',
+  subject: 'filler',
   defaults: {
     intensifiers: DEFAULT_INTENSIFIERS,
     absolutes: DEFAULT_ABSOLUTES,

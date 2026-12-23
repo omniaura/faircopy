@@ -120,6 +120,11 @@ export interface Rule<Opts = unknown> {
    * finding that sits inside a match. Needs the `g` flag.
    */
   readonly everyday?: RegExp
+  /**
+   * The kind of problem the rule finds, such as "filler". When rules with the
+   * same subject flag overlapping text, the runner reports it once.
+   */
+  readonly subject?: string
   check(input: RuleInput<Opts>): Diagnostic[]
 }
 

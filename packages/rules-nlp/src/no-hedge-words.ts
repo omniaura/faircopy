@@ -30,6 +30,7 @@ const EVERYDAY = new RegExp([
 export const noHedgeWords: Rule<NoHedgeWordsOptions> = {
   id: 'no-hedge-words',
   description: 'Flag hedge words that soften claims',
+  subject: 'filler',
   defaults: { hedges: DEFAULT_HEDGES },
   help: 'Hedge words make claims sound uncertain. Remove the hedge or replace the sentence with a specific proof point. Words like "pretty" and "quite" can be intentional adjectives in some contexts; override hedges when that trade-off is too noisy for your copy.',
   everyday: EVERYDAY,

@@ -17,6 +17,7 @@ const DEFAULT_OPTIONS: Required<SentenceComplexityOptions> = {
 export const sentenceComplexity: Rule<SentenceComplexityOptions> = {
   id: 'sentence-complexity',
   description: 'Flag sentences that exceed a word or clause threshold',
+  subject: 'sentence-length',
   defaults: { ...DEFAULT_OPTIONS },
   help: 'Long, clause-heavy sentences are harder to read. Split them into shorter sentences that each make one point.',
 

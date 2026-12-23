@@ -72,3 +72,16 @@ test('one rule configured under two names reports text once', async () => {
   const rule = flags('no-passive-voice', 'warn', 'passive', ['was approved'])
   assert.deepEqual(await lint([rule, { ...rule, severity: 'error' }]), ['passive:error'])
 })
+
+test('rules with the same subject report overlapping text once', async () => {
+  const about = (subject, ...args) => {
+    const flagged = flags(...args)
+    return { ...flagged, rule: { ...flagged.rule, subject } }
+  }
+  assert.deepEqual(await lint([
+    about('filler', 'no-weasel-words', 'warn', 'weasel', ['was approved']),
+    about('filler', 'no-hedge-words', 'error', 'hedge', ['approved', 'was sent']),
+    about('length', 'sentence-complexity', 'warn', 'long', [SOURCE]),
+    flags('no-weak-verbs', 'warn', 'weak', ['approved']),
+  ]), ['hedge:error', 'hedge:error', 'long:warn', 'weak:warn'])
+})

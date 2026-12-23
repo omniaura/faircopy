@@ -44,6 +44,7 @@ function buildPhrasePattern(phrase: string): RegExp {
 export const noRedundantPhrases: Rule<NoRedundantPhrasesOptions> = {
   id: 'no-redundant-phrases',
   description: 'Flag wordy redundant phrases and suggest concise replacements',
+  subject: 'stock-phrase',
   defaults: { phrases: DEFAULT_PHRASES },
   help: 'Redundant phrases pad copy with extra words that add no meaning. ' +
     'Replace them with the concise alternative, or delete the phrase entirely ' +

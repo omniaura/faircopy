@@ -35,6 +35,7 @@ const DEFAULT_MAX_QUALIFIERS = 1
 export const noQualifierCreep: Rule<NoQualifierCreepOptions> = {
   id: 'no-qualifier-creep',
   description: 'Flag stacked qualifiers or intensifiers before an adjective or adverb',
+  subject: 'filler',
   defaults: { qualifiers: DEFAULT_QUALIFIERS, maxQualifiers: DEFAULT_MAX_QUALIFIERS },
   help: 'Stacked qualifiers dilute the claim and feel hedged. Keep the strongest qualifier or replace the phrase with concrete evidence.',
 
