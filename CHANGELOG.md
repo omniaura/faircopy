@@ -1,3 +1,20 @@
+# [1.31.0](https://github.com/omniaura/faircopy/compare/v1.30.0...v1.31.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **html:** move to parse5 8.1.1 for a security advisory ([#60](https://github.com/omniaura/faircopy/issues/60)) ([440f301](https://github.com/omniaura/faircopy/commit/440f3019401de1b56d5e0f46b3f1ff908a8a7e62))
+
+
+### Features
+
+* **rules:** report text once when rules catch it for the same reason ([#59](https://github.com/omniaura/faircopy/issues/59)) ([3fa6871](https://github.com/omniaura/faircopy/commit/3fa68713241608caec50603011cc2881e1a08b52))
+
+
+### Performance Improvements
+
+* **cli:** lint large projects on every core ([#58](https://github.com/omniaura/faircopy/issues/58)) ([82fce93](https://github.com/omniaura/faircopy/commit/82fce93bdba864549edf5d6387f12f44a66fde1b))
+
 # [1.30.0](https://github.com/omniaura/faircopy/compare/v1.29.0...v1.30.0) (2026-12-23)
 
 
