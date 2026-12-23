@@ -1,6 +1,6 @@
 {
   "name": "@faircopy/cli",
-  "version": "1.28.1",
+  "version": "1.28.2",
   "description": "CLI for faircopy — faircopy init, lint, rules, explain",
   "type": "module",
   "bin": {
