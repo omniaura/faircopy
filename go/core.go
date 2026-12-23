@@ -162,7 +162,8 @@ func LintFileWithCoverage(filePath, source string, adapters []Adapter, rules []R
 
 	for _, extraction := range extractions {
 		var sharedDoc *compromise.Doc
-		for _, rr := range rules {
+		var found []foundBy
+		for ruleIndex, rr := range rules {
 			if rr.Severity == "off" || rr.Rule == nil {
 				continue
 			}
@@ -187,12 +188,57 @@ func LintFileWithCoverage(filePath, source string, adapters []Adapter, rules []R
 					continue
 				}
 				diag.Severity = rr.Severity
-				diagnostics = append(diagnostics, diag)
+				found = addOnce(found, foundBy{rule: ruleIndex, finding: diag})
 			}
+		}
+		for _, f := range found {
+			diagnostics = append(diagnostics, f.finding)
 		}
 	}
 
 	return FileLintResult{Diagnostics: diagnostics, Coverage: cov}, nil
+}
+
+// foundBy is a finding and the index of the configured rule that reported it.
+type foundBy struct {
+	rule    int
+	finding Finding
+}
+
+// addOnce mirrors @faircopy/core's addOnce. When rules from two packs share an
+// id and flag overlapping text, the more severe finding is kept, and the rule
+// configured first wins a tie.
+func addOnce(found []foundBy, next foundBy) []foundBy {
+	isTwin := func(f foundBy) bool {
+		return f.rule != next.rule &&
+			f.finding.RuleID == next.finding.RuleID &&
+			f.finding.Start < next.finding.End &&
+			next.finding.Start < f.finding.End
+	}
+	twins, outranksAll := 0, next.finding.Severity == "error"
+	for _, f := range found {
+		if isTwin(f) {
+			twins++
+			outranksAll = outranksAll && f.finding.Severity != "error"
+		}
+	}
+	if twins == 0 {
+		return append(found, next)
+	}
+	if !outranksAll {
+		return found
+	}
+	kept := make([]foundBy, 0, len(found))
+	placed := false
+	for _, f := range found {
+		if !isTwin(f) {
+			kept = append(kept, f)
+		} else if !placed {
+			kept = append(kept, next)
+			placed = true
+		}
+	}
+	return kept
 }
 
 type needsCompromiseDoc interface {

@@ -58,6 +58,7 @@ export async function lintFileWithCoverage(
   const diagnostics: Diagnostic[] = []
 
   for (const extraction of extractions) {
+    const found: Found[] = []
     for (const { rule, severity, options } of rules) {
       if (severity === 'off') continue
       const results = rule.check({
@@ -71,12 +72,43 @@ export async function lintFileWithCoverage(
         const line = lineAtOffset(source, diag.range.start)
         const ignoredRules = ignoredLines.get(line)
         if (ignoredRules?.has('*') || ignoredRules?.has(diag.ruleId)) continue
-        diagnostics.push({ ...diag, severity })
+        addOnce(found, { rule, diagnostic: { ...diag, severity } })
       }
     }
+    diagnostics.push(...found.map(({ diagnostic }) => diagnostic))
   }
 
   return { diagnostics, coverage }
+}
+
+interface Found {
+  rule: Rule
+  diagnostic: Diagnostic
+}
+
+/**
+ * Two rule packs can each ship a rule with the same id, such as
+ * `no-passive-voice`. When both flag overlapping text, report it once: the
+ * more severe finding wins, and the rule configured first wins a tie. A single
+ * rule's own overlapping findings are left alone.
+ */
+function addOnce(found: Found[], next: Found): void {
+  const twins = found.filter(({ rule, diagnostic }) =>
+    rule !== next.rule
+    && diagnostic.ruleId === next.diagnostic.ruleId
+    && diagnostic.range.start < next.diagnostic.range.end
+    && next.diagnostic.range.start < diagnostic.range.end)
+
+  if (twins.length === 0) {
+    found.push(next)
+    return
+  }
+  const outranksAll = next.diagnostic.severity === 'error'
+    && twins.every(({ diagnostic }) => diagnostic.severity !== 'error')
+  if (!outranksAll) return
+
+  found.splice(found.indexOf(twins[0]!), 1, next)
+  for (const twin of twins.slice(1)) found.splice(found.indexOf(twin), 1)
 }
 
 function collectIgnoredLines(source: string): Map<number, Set<string>> {
