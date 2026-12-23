@@ -147,6 +147,9 @@ func (noEmDashRule) Check(in RuleInput) []Finding {
 		flagEnDash, _ = optBool(o, "flagEnDash")
 		flagDoubleHyphen, _ = optBool(o, "flagDoubleHyphen")
 	}
+	if isLoneDash(in.Text) {
+		return nil
+	}
 	t := newJSText(in.Text)
 	var out []Finding
 	add := func(u, width int, message string) {

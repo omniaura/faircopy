@@ -164,7 +164,7 @@ func TestFullJSParity(t *testing.T) {
 			t.Fatal(err)
 		}
 		switch row.Kind {
-		case "rule":
+		case "rule", "passage":
 			ruleCases++
 			var r Rule
 			var ok bool
@@ -176,11 +176,18 @@ func TestFullJSParity(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing rule %s/%s", row.Set, row.ID)
 			}
-			got := toGoldenDiags(r.Check(RuleInput{
-				Text:     row.Text,
-				FilePath: "test.txt",
-				Options:  row.Options,
-			}))
+			var found []Finding
+			if row.Kind == "rule" {
+				found = r.Check(RuleInput{Text: row.Text, FilePath: "test.txt", Options: row.Options})
+			} else {
+				var err error
+				found, err = LintFile("test.txt", row.Text, []Adapter{wholeTextAdapter{}},
+					[]ResolvedRule{{Rule: r, Severity: "warn", Options: row.Options}})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := toGoldenDiags(found)
 			want := row.Diagnostics
 			if want == nil {
 				want = []goldenDiag{}

@@ -25,16 +25,29 @@ interface TermEntry {
 // without Pronoun), which turned "our support team" into a noun string.
 const POSSESSIVE_DETERMINERS = new Set(['my', 'your', 'his', 'her', 'its', 'our', 'their'])
 
+// compromise tags these as nouns too, and none of them names a thing that
+// could be part of a compound.
+const STANDALONE_WORDS = new Set([
+  'anyone', 'anything', 'everybody', 'everyone', 'everything', 'here', 'nobody', 'none', 'nothing',
+  'now', 'somebody', 'someone', 'something', 'there', 'today', 'tomorrow', 'tonight', 'yesterday',
+])
+
 function isCountableNoun(entry: TermEntry): boolean {
   if (!entry.tags.includes('Noun') || entry.tags.includes('ProperNoun') || entry.tags.includes('Pronoun')) return false
-  return !POSSESSIVE_DETERMINERS.has(entry.text.toLowerCase())
+  // "The team's" does the work of "our", and a lone symbol is not a word.
+  if (/['\u2019]s$|s['\u2019]$/.test(entry.text) || !/[a-zA-Z0-9]/.test(entry.text)) return false
+  const word = entry.text.toLowerCase()
+  return !POSSESSIVE_DETERMINERS.has(word) && !STANDALONE_WORDS.has(word)
 }
 
-/** Sentence terminators, clause punctuation, dashes, ellipses and line breaks end a noun string. */
-const RUN_BOUNDARY = /[.!?,:;\n\u2013\u2014\u2026]/
+/**
+ * Punctuation, quotes, brackets, line breaks and the marks that separate items
+ * in a list of labels end a noun string.
+ */
+const RUN_BOUNDARY = /[.!?,:;\n\u2013\u2014\u2026\u00b7\u2022|/+&()[\]{}<>"\u201c\u201d\u2190-\u2193]/
 
 function normalizePhrase(phrase: string): string {
-  return phrase.toLowerCase().replace(/\s+/g, ' ').trim()
+  return phrase.toLowerCase().replace(/[\s-]+/g, ' ').trim()
 }
 
 export const noNounStrings: Rule<NoNounStringsOptions> = {
@@ -113,8 +126,11 @@ export const noNounStrings: Rule<NoNounStringsOptions> = {
         if (runWords.length === 0) {
           runStart = term.start
         }
+        // compromise splits "sign-in" in two, but a reader takes it as one word.
+        const hyphenated = runWords.length > 0 && text.slice(runEnd, term.start) === '-'
         runEnd = term.end
-        runWords.push(term.text)
+        if (hyphenated) runWords.push(`${runWords.pop()}-${term.text}`)
+        else runWords.push(term.text)
       } else {
         flushRun()
         runWords.length = 0

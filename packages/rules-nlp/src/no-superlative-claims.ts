@@ -16,11 +16,23 @@ const DEFAULT_PHRASES = [
   'state-of-the-art',
 ]
 
+/** A place, a habit or a sign-off rather than a claim. */
+const EVERYDAY = new RegExp([
+  String.raw`\b(?:at|to|from|near|on|off)\s+(?:the\s+)?(?:very\s+)?top\s*(?:$|[.,;:!?)]|(?:of|and|or|in|for|with|when|if|so|to|until|while|as)\b)`,
+  String.raw`\btop[\s-]+(?:\d+|left|right|center|corner|half|level|row|edge|bar|menu|nav|navigation|section|margin|padding|of\s+the)\b`,
+  String.raw`\btop\s+to\s+bottom\b`,
+  String.raw`\bbest[\s-]+(?:practices?|regards|wishes|efforts?|guess|before|case|of\s+luck)\b`,
+  String.raw`\bat\s+best\b`,
+  String.raw`\b(?:do|does|did|doing|try|tries|tried|trying)\s+(?:my|your|his|her|its|our|their)\s+best\b`,
+  String.raw`\bleading\s+(?:to|up|into|zeros?|zeroes|spaces?|whitespace|digits?|dots?|slash|slashes|characters?|edge)\b`,
+].join('|'), 'gi')
+
 export const noSuperlativeClaims: Rule<NoSuperlativeClaimsOptions> = {
   id: 'no-superlative-claims',
   description: 'Flag unproven superlatives and market-positioning claims',
   defaults: { phrases: DEFAULT_PHRASES },
   help: 'Superlative claims need proof. Replace broad market-positioning words with evidence, scope, or a concrete product behavior.',
+  everyday: EVERYDAY,
 
   check({ text, sourceMap, options }: RuleInput<NoSuperlativeClaimsOptions>): Diagnostic[] {
     const diagnostics: Diagnostic[] = []

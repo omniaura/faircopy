@@ -19,8 +19,10 @@ export const noPassiveVoice: Rule<NoPassiveVoiceOptions> = {
     const doc = createDoc(text)
     const matches = doc.match('(#Copula|#Auxiliary) #PastTense')
 
-    for (const occurrence of getMatchOccurrences(text, matches)) {
-      const words = occurrence.text.trim().split(/\s+/)
+    for (const occurrence of getMatchOccurrences(matches)) {
+      // A hyphen after the participle makes an adjective: "is read-only".
+      if (text[occurrence.end] === '-') continue
+      const words = occurrence.text.split(/\s+/)
       if (words.length < 2) continue
       if (!auxiliaries.has(words[0]!.toLowerCase())) continue
 

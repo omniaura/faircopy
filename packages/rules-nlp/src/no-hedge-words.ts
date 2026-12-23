@@ -17,11 +17,22 @@ const DEFAULT_HEDGES = [
   'more or less',
 ]
 
+/** A type of thing, a preference or a contrast rather than a hedge. */
+const EVERYDAY = new RegExp([
+  String.raw`\b(?:what|which|this|that|one|any|each|every|the|same|another|some|other|new|different|right|wrong|no)\s+(?:kind|sort)\s+of\b`,
+  String.raw`(?:^|[.!?]\s+)(?:kind|sort)\s+of\s+\w+`,
+  String.raw`\brather\s+than\b`,
+  String.raw`\bwould\s+rather\b`,
+  String.raw`['’]d\s+rather\b`,
+  String.raw`\bpretty[\s-]+print(?:s|ed|ing|er)?\b`,
+].join('|'), 'gi')
+
 export const noHedgeWords: Rule<NoHedgeWordsOptions> = {
   id: 'no-hedge-words',
   description: 'Flag hedge words that soften claims',
   defaults: { hedges: DEFAULT_HEDGES },
   help: 'Hedge words make claims sound uncertain. Remove the hedge or replace the sentence with a specific proof point. Words like "pretty" and "quite" can be intentional adjectives in some contexts; override hedges when that trade-off is too noisy for your copy.',
+  everyday: EVERYDAY,
 
   check({ text, sourceMap, options }: RuleInput<NoHedgeWordsOptions>): Diagnostic[] {
     const diagnostics: Diagnostic[] = []

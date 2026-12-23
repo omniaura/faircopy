@@ -63,11 +63,21 @@ const emDashHelp = "Em-dashes are a stylistic tell. Split the sentence at the br
 	"Use a period, a semicolon, parentheses, or a new sentence. " +
 	"If the clauses genuinely belong together and a comma reads worse, write shorter sentences."
 
+// isLoneDash reports a dash that is the whole passage, which stands for an empty
+// value, as in a table cell. One with spaces around it joins the text on each
+// side.
+func isLoneDash(text string) bool {
+	return text == "—" || text == "–" || len(text) >= 2 && strings.Trim(text, "-") == ""
+}
+
 var noEmDash = &rule{
 	id:          "no-em-dash",
 	description: "Ban the em-dash character in marketing copy",
 	help:        emDashHelp,
 	check: func(t *jsText) []diagnostic {
+		if isLoneDash(t.s) {
+			return nil
+		}
 		var out []diagnostic
 		for i, r := range t.s {
 			if r == '—' {

@@ -25,7 +25,7 @@ export const noFilterWords: Rule<NoFilterWordsOptions> = {
 
     for (const phrase of phrases) {
       const matches = doc.match(phrase)
-      for (const occurrence of getMatchOccurrences(text, matches)) {
+      for (const occurrence of getMatchOccurrences(matches)) {
         const start = sourceMap[occurrence.start]
         const end = sourceMap[occurrence.end - 1]
         if (start === undefined || end === undefined) continue
