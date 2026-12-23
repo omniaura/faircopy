@@ -1,7 +1,6 @@
 import type { Diagnostic, Rule, RuleInput } from '@faircopy/core'
 import nlp from 'compromise'
-import { getMatchOccurrences, getOccurrenceRange } from './utils.js'
-import type { JsonOffsetEntry } from './types.js'
+import { getSentences, getMatchOccurrences, getOccurrenceRange } from './utils.js'
 
 export interface NoVagueComparativesOptions {
   /** Comparative words or phrases that require a baseline. */
@@ -46,11 +45,18 @@ export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
 
     if (comparatives.size === 0) return []
 
-    const doc = nlp(text)
+    // Every finding contains one of these words, so a sentence without one
+    // doesn't need a parse of its own.
+    const mayCompare = (value: string): boolean => {
+      const lower = value.toLowerCase()
+      return [...comparatives].some(word => lower.includes(word))
+    }
+    if (!mayCompare(text)) return []
+
     const diagnostics: Diagnostic[] = []
     const seenRanges: Array<{ start: number; end: number }> = []
 
-    const sentences = doc.sentences().json({ offset: true, terms: { offset: true, text: true } }) as JsonOffsetEntry[]
+    const sentences = getSentences(text)
 
     for (const sentence of sentences) {
       const sentenceStart = sentence.offset?.start ?? sentence.terms?.[0]?.offset?.start
@@ -59,6 +65,7 @@ export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
       const sentenceEnd = sentenceStart + sentenceLength
 
       const sentenceText = sentence.text ?? text.slice(sentenceStart, sentenceEnd)
+      if (!mayCompare(sentenceText)) continue
       const sentenceDoc = nlp(sentenceText)
 
       // Build patterns that capture both compromise-tagged comparatives and explicit user-configured words.

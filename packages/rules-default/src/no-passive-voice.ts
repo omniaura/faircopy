@@ -113,6 +113,9 @@ function buildPassivePattern(auxiliaries: string[], participles: string[]): RegE
   return new RegExp(`\\b(${auxPattern})\\s+(\\w+\\s+){0,3}(${participlePattern})\\b`, 'gi')
 }
 
+// Hundreds of participles take longer to compile than a passage takes to read.
+const DEFAULT_PATTERN = buildPassivePattern(DEFAULT_AUXILIARIES, DEFAULT_PARTICIPLES)
+
 export const noPassiveVoice: Rule<NoPassiveVoiceOptions> = {
   id: 'no-passive-voice',
   description: 'Flag likely passive-voice constructions using auxiliary + past participle patterns',
@@ -130,10 +133,11 @@ export const noPassiveVoice: Rule<NoPassiveVoiceOptions> = {
     const participles = options.participles?.length ? options.participles : DEFAULT_PARTICIPLES
     const allowed = new Set((options.allowedPhrases ?? []).map(phrase => phrase.toLowerCase()))
 
-    const re = buildPassivePattern(auxiliaries, participles)
-    let match: RegExpExecArray | null
+    const pattern = auxiliaries === DEFAULT_AUXILIARIES && participles === DEFAULT_PARTICIPLES
+      ? DEFAULT_PATTERN
+      : buildPassivePattern(auxiliaries, participles)
 
-    while ((match = re.exec(text)) !== null) {
+    for (const match of text.matchAll(pattern)) {
       const matchedText = match[0]
       const lowerMatch = matchedText.toLowerCase()
 

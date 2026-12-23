@@ -9,7 +9,7 @@ import {
   parseSeverity,
   ConfigError,
   formatAgentCompact,
-  offsetToLineCol,
+  createLineIndex,
 } from '@faircopy/core'
 import type { Diagnostic, FileCoverage, ResolvedRule } from '@faircopy/core'
 import { formatPretty } from '../reporters/pretty.js'
@@ -111,16 +111,18 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
     process.stdout.write(JSON.stringify(results.flatMap(r => r.diagnostics), null, 2) + '\n')
   } else if (fmt === 'github') {
     for (const { filePath, diagnostics, source } of results) {
+      const lines = createLineIndex(source)
       for (const d of diagnostics) {
-        const { line, col } = offsetToLineCol(source, d.range.start)
+        const { line, col } = lines.at(d.range.start)
         const level = d.severity === 'error' ? 'error' : 'warning'
         process.stdout.write(`::${level} file=${filePath},line=${line},col=${col}::${d.message}\n`)
       }
     }
   } else if (fmt === 'compact') {
     for (const { filePath, diagnostics, source } of results) {
+      const lines = createLineIndex(source)
       for (const d of diagnostics) {
-        const { line, col } = offsetToLineCol(source, d.range.start)
+        const { line, col } = lines.at(d.range.start)
         process.stdout.write(`${filePath}:${line}:${col} ${d.severity} [${d.ruleId}] ${d.message}\n`)
       }
     }

@@ -1,5 +1,5 @@
 import type { Diagnostic, Rule, RuleInput } from '@faircopy/core'
-import { createDoc } from './utils.js'
+import { getSentences } from './utils.js'
 
 export interface SentenceComplexityOptions {
   /** Maximum number of words allowed in a single sentence. */
@@ -23,8 +23,7 @@ export const sentenceComplexity: Rule<SentenceComplexityOptions> = {
     const maxWordCount = options.maxWordCount ?? DEFAULT_OPTIONS.maxWordCount
     const maxClauseCount = options.maxClauseCount ?? DEFAULT_OPTIONS.maxClauseCount
 
-    const doc = createDoc(text)
-    const sentences = doc.sentences().json({ offset: true, terms: { offset: true, tags: true } })
+    const sentences = getSentences(text)
 
     const diagnostics: Diagnostic[] = []
 

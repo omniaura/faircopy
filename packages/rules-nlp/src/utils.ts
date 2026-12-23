@@ -8,8 +8,42 @@ export interface MatchOccurrence {
   end: number
 }
 
+interface Passage {
+  text: string
+  doc: DocView
+  sentences?: JsonOffsetEntry[]
+}
+
+let last: Passage | undefined
+
+/**
+ * The runner puts one passage through every rule before the next passage, and
+ * parsing is nearly all of a rule's cost, so remembering one passage is enough
+ * to parse each only once.
+ */
+function getPassage(text: string): Passage {
+  if (last?.text !== text) last = { text, doc: nlp(text) as unknown as DocView }
+  return last
+}
+
+/**
+ * The parsed document, shared by every rule that reads the same passage. Read
+ * it and never change it: clone a view before calling anything that rewrites
+ * it, such as `values().toNumber()`.
+ */
 export function createDoc(text: string): DocView {
-  return nlp(text) as unknown as DocView
+  return getPassage(text).doc
+}
+
+/**
+ * Each sentence with its terms, their offsets and their tags. Prefer this to
+ * `doc.sentences().json()`, which also works out every sentence's subject,
+ * verb and predicate, and takes far longer than the parse itself.
+ */
+export function getSentences(text: string): JsonOffsetEntry[] {
+  const passage = getPassage(text)
+  passage.sentences ??= passage.doc.json({ offset: true, terms: true })
+  return passage.sentences
 }
 
 export function getMatchOccurrences(text: string, matches: MatchView): MatchOccurrence[] {

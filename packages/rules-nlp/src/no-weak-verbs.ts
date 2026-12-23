@@ -60,6 +60,9 @@ function getOccurrenceFromVerb(entry: JsonVerb, originalText: string): { text: s
   }
 }
 
+/** Every form of the default verbs starts with one of these. */
+const DEFAULT_VERB_FORMS = /mak|made|perform|conduct|carr/i
+
 export const noWeakVerbs: Rule<NoWeakVerbsOptions> = {
   id: 'no-weak-verbs',
   description: 'Flag vague action verbs and suggest stronger alternatives',
@@ -73,6 +76,10 @@ export const noWeakVerbs: Rule<NoWeakVerbsOptions> = {
     for (const entry of verbs) {
       weakByInfinitive.set(entry.verb.toLowerCase(), entry)
     }
+
+    // Working out each verb's infinitive is slow, and most passages hold none of
+    // the default verbs. Custom verbs can be irregular, so they get no shortcut.
+    if (verbs === DEFAULT_VERBS && !DEFAULT_VERB_FORMS.test(text)) return []
 
     const doc = createDoc(text)
     const diagnostics: Diagnostic[] = []
