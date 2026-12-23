@@ -64,7 +64,8 @@ export function githubBlobUrl(env: NodeJS.ProcessEnv): string | undefined {
 }
 
 function summaryRow(item: DiagnosticReportItem, file: string, blobUrl: string | undefined): string {
-  const line = blobUrl && !file.startsWith('/')
+  // A file outside the checkout keeps its full path, on Windows C:/ and so on.
+  const line = blobUrl && !/^(?:\/|[a-z]:\/)/i.test(file)
     ? `[${item.startLine}](${blobUrl}/${encodeURI(file).replace(/[()#?]/g, encodeURIComponent)}#L${item.startLine})`
     : String(item.startLine)
   const cells = [

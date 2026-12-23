@@ -6,13 +6,12 @@ import {
   loadConfigFile,
   resolveFiles,
   lintFileWithCoverage,
-  parseSeverity,
   ConfigError,
 } from '@faircopy/core'
-import type { Diagnostic, FileCoverage, ResolvedRule } from '@faircopy/core'
+import type { Diagnostic, FileCoverage } from '@faircopy/core'
 import { formatGithubSummary, githubBlobUrl } from '../reporters/github.js'
 import { FORMATS, formatResults, inReadingOrder, isFormat } from '../reporters/index.js'
-import { loadRuleRegistries, resolveRuleInRegistries } from '../rule-loader.js'
+import { loadProject } from '../project.js'
 import { version } from '../version.js'
 
 export interface LintOptions {
@@ -64,25 +63,8 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
     ? [...new Set(files.map(f => path.resolve(cwd, f)))]
     : await resolveFiles(config, path.dirname(configPath))
 
-  const registries = await loadRuleRegistries(Object.keys(config.rules), config.rulesets)
-
-  const resolvedRules: ResolvedRule[] = []
-  for (const [ruleId, ruleConfig] of Object.entries(config.rules)) {
-    const { severity, options: ruleOptions } = parseSeverity(ruleConfig)
-    if (severity === 'off') continue
-    const result = resolveRuleInRegistries(ruleId, registries)
-    if (result.status === 'not-found') {
-      process.stderr.write(`warn: unknown rule "${ruleId}" — skipped\n`)
-      continue
-    }
-    if (result.status === 'ambiguous') {
-      process.stderr.write(
-        `warn: ambiguous rule "${ruleId}" found in ${result.packageNames.join(', ')} — use a package-qualified rule ID\n`
-      )
-      continue
-    }
-    resolvedRules.push({ rule: result.rule, severity, options: ruleOptions })
-  }
+  const project = await loadProject(config, configPath)
+  for (const problem of project.problems) process.stderr.write(`warn: ${problem}\n`)
 
   const adapters = config.adapters ?? []
   const results: FileResult[] = []
@@ -90,7 +72,7 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
 
   for (const filePath of filePaths) {
     const source = await readFile(filePath, 'utf-8')
-    const linted = await lintFileWithCoverage(filePath, source, adapters, resolvedRules)
+    const linted = await lintFileWithCoverage(filePath, source, adapters, project.rulesFor(filePath))
     let diagnostics = linted.diagnostics
     if (!linted.coverage.adapter) {
       unsupported++
@@ -110,7 +92,7 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
   const empty = results.length - unsupported - inspected
   // stderr keeps JSON diagnostics backwards compatible and compact/GitHub stdout
   // consumable. Every format, including --quiet, carries the same coverage proof.
-  process.stderr.write(`faircopy coverage: matched=${filePaths.length} inspected=${inspected} segments=${segments} characters=${characters} unsupported=${unsupported} empty=${empty} rules=${resolvedRules.length}\n`)
+  process.stderr.write(`faircopy coverage: matched=${filePaths.length} inspected=${inspected} segments=${segments} characters=${characters} unsupported=${unsupported} empty=${empty} rules=${project.activeRules.length}\n`)
   if (unsupported > 0 || inspected === 0) {
     if (inspected === 0) process.stderr.write('error: no prose inspected; check files, ignores, and registered adapters\n')
     process.exit(2)
@@ -119,7 +101,7 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
 
   const root = process.env['GITHUB_WORKSPACE'] || cwd
   process.stdout.write(formatResults(format, results, {
-    rules: resolvedRules,
+    rules: project.activeRules,
     root,
     version,
     elapsedMs: Math.round(performance.now() - start),

@@ -76,7 +76,7 @@ Parses a `RuleConfig` value into `{ severity, options }`.
 ## Key types
 
 ```ts
-interface FaircopyConfig { files, ignore?, adapters?, rules, noGitignore?, concurrency? }
+interface FaircopyConfig { files, ignore?, adapters?, rulesets?, rules, overrides?, noGitignore?, concurrency? }
 interface Adapter { name, extensions, extract(filePath, source) }
 interface Rule<Opts> { id, description, check(input) }
 interface Diagnostic { ruleId, severity, message, range, help?, suggest? }
