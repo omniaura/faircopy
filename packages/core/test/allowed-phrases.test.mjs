@@ -37,6 +37,7 @@ test('an allowed phrase matches whole words only', async () => {
   assert.deepEqual(await flagged('the (best) one', { allowedPhrases: ['(best)'] }), [])
   assert.deepEqual(await flagged('best', { allowedPhrases: ['', '  '] }), [0])
   assert.deepEqual(await flagged('Best cafés, best CAFÉ', { allowedPhrases: ['best café'] }), [0])
+  assert.deepEqual(await flagged('best𝖠 𝖠best best', { allowedPhrases: ['best'] }), [0, 9])
   assert.deepEqual(await flagged('préétoile best, étoile best', { allowedPhrases: ['étoile best'] }), [10])
 })
 

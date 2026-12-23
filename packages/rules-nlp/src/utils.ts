@@ -62,7 +62,7 @@ function withOpeningMarks(entry: JsonOffsetEntry): JsonOffsetEntry {
  * punctuation around it.
  */
 export function getMatchOccurrences(matches: MatchView): MatchOccurrence[] {
-  const json = matches.json({ offset: true, text: true, terms: { offset: true } }) as JsonOffsetEntry[]
+  const json = matches.json({ offset: true, text: true, terms: { offset: true, text: true } }) as JsonOffsetEntry[]
 
   return json.flatMap((entry) => {
     const first = entry.terms?.[0]
