@@ -67,3 +67,8 @@ test('different rules, and one rule on its own, may flag the same text', async (
     flags('no-weak-verbs', 'warn', 'weak', ['was approved']),
   ]), ['passive:warn', 'passive:warn', 'weak:warn'])
 })
+
+test('one rule configured under two names reports text once', async () => {
+  const rule = flags('no-passive-voice', 'warn', 'passive', ['was approved'])
+  assert.deepEqual(await lint([rule, { ...rule, severity: 'error' }]), ['passive:error'])
+})

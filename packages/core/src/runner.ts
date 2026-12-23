@@ -59,7 +59,7 @@ export async function lintFileWithCoverage(
 
   for (const extraction of extractions) {
     const found: Found[] = []
-    for (const { rule, severity, options } of rules) {
+    for (const [ruleIndex, { rule, severity, options }] of rules.entries()) {
       if (severity === 'off') continue
       const results = rule.check({
         text: extraction.text,
@@ -72,7 +72,7 @@ export async function lintFileWithCoverage(
         const line = lineAtOffset(source, diag.range.start)
         const ignoredRules = ignoredLines.get(line)
         if (ignoredRules?.has('*') || ignoredRules?.has(diag.ruleId)) continue
-        addOnce(found, { rule, diagnostic: { ...diag, severity } })
+        addOnce(found, { ruleIndex, diagnostic: { ...diag, severity } })
       }
     }
     diagnostics.push(...found.map(({ diagnostic }) => diagnostic))
@@ -82,7 +82,8 @@ export async function lintFileWithCoverage(
 }
 
 interface Found {
-  rule: Rule
+  /** The position of the configured rule that reported it. */
+  ruleIndex: number
   diagnostic: Diagnostic
 }
 
@@ -93,8 +94,8 @@ interface Found {
  * rule's own overlapping findings are left alone.
  */
 function addOnce(found: Found[], next: Found): void {
-  const twins = found.filter(({ rule, diagnostic }) =>
-    rule !== next.rule
+  const twins = found.filter(({ ruleIndex, diagnostic }) =>
+    ruleIndex !== next.ruleIndex
     && diagnostic.ruleId === next.diagnostic.ruleId
     && diagnostic.range.start < next.diagnostic.range.end
     && next.diagnostic.range.start < diagnostic.range.end)
