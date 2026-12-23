@@ -116,7 +116,9 @@ export default defineConfig({
 - run: npx faircopy lint --format github
 ```
 
-`--format github` emits `::error` workflow commands so diagnostics appear as inline PR annotations.
+`--format github` shows findings as annotations on the changed lines, and lists
+all of them on the step's summary page. `--format sarif` writes a file that
+[GitHub code scanning](packages/cli#output-formats) can read.
 
 ## Claude Code plugin
 

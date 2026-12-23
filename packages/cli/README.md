@@ -22,7 +22,7 @@ faircopy --version
 | Flag | Default | Description |
 |---|---|---|
 | `--config <path>` | auto-detect | Explicit config file |
-| `--format <name>` | `pretty` | `pretty` / `json` / `github` / `compact` / `agent-compact` |
+| `--format <name>` | `pretty` | `pretty` / `json` / `github` / `sarif` / `compact` / `agent-compact` |
 | `--quiet` | false | Suppress warnings, only show errors |
 | `--max-warnings <n>` | unset | Exit 1 if warnings exceed n |
 | `--no-color` | auto | Disable ANSI colors |
@@ -47,9 +47,23 @@ and avoiding duplicate reports from source and generated content.
 
 **`pretty`** — colored, caret-annotated diagnostics (default in TTY)
 
-**`github`** — `::error file=...,line=...,col=...::message` for GitHub Actions PR annotations
+**`github`** — workflow commands that GitHub shows as annotations on the changed
+lines. GitHub shows only the first ten warnings and ten errors of a step, so the
+full list also goes to the step's summary page.
 
-**`json`** — JSON array of diagnostic objects
+**`sarif`** — SARIF 2.1.0, for GitHub code scanning and editors that read it:
+
+```yaml
+- run: npx faircopy lint --format sarif > faircopy.sarif
+  continue-on-error: true
+- uses: github/codeql-action/upload-sarif@v4
+  with:
+    sarif_file: faircopy.sarif
+```
+
+**`json`** — JSON array of diagnostic objects. Each has `ruleId`, `severity`,
+`message`, `help`, `filePath`, `startLine`, `startColumn`, `endLine`,
+`endColumn`, `snippet` and `range` (UTF-16 offsets into the file)
 
 **`compact`** — `path:line:col severity [ruleId] message`, one per line
 
