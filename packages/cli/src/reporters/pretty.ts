@@ -1,5 +1,6 @@
 import pc from 'picocolors'
-import type { Diagnostic } from '@faircopy/core'
+import { createLineIndex } from '@faircopy/core'
+import type { Diagnostic, LineIndex } from '@faircopy/core'
 import type { FileResult } from '../commands/lint.js'
 
 export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs: number): string {
@@ -11,10 +12,12 @@ export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs:
   for (const { filePath, diagnostics, source } of results) {
     if (diagnostics.length === 0) continue
     filesWithIssues++
+    const lineIndex = createLineIndex(source)
+    const sourceLines = source.split('\n')
     for (const diag of diagnostics) {
       if (diag.severity === 'error') errorCount++
       else if (diag.severity === 'warn') warnCount++
-      lines.push(...renderDiagnostic(diag, filePath, source))
+      lines.push(...renderDiagnostic(diag, filePath, sourceLines, lineIndex))
     }
   }
 
@@ -22,11 +25,11 @@ export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs:
   return lines.join('\n')
 }
 
-function renderDiagnostic(diag: Diagnostic, filePath: string, source: string): string[] {
+function renderDiagnostic(diag: Diagnostic, filePath: string, sourceLines: string[], lineIndex: LineIndex): string[] {
   const lines: string[] = []
-  const { line, col } = offsetToLineCol(source, diag.range.start)
-  const { col: endCol } = offsetToLineCol(source, diag.range.end)
-  const sourceLine = source.split('\n')[line - 1] ?? ''
+  const { line, col } = lineIndex.at(diag.range.start)
+  const { col: endCol } = lineIndex.at(diag.range.end)
+  const sourceLine = sourceLines[line - 1] ?? ''
 
   const color = diag.severity === 'error' ? pc.red : pc.yellow
   const label = diag.severity === 'error' ? 'error' : 'warn'
@@ -52,12 +55,6 @@ function renderDiagnostic(diag: Diagnostic, filePath: string, source: string): s
   lines.push('')
 
   return lines
-}
-
-function offsetToLineCol(source: string, offset: number): { line: number; col: number } {
-  const before = source.slice(0, offset)
-  const linesBefore = before.split('\n')
-  return { line: linesBefore.length, col: (linesBefore.at(-1) ?? '').length + 1 }
 }
 
 function renderFooter(errors: number, warns: number, files: number, ms: number): string {

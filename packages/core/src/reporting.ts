@@ -1,3 +1,4 @@
+import { createLineIndex } from './lines.js'
 import type {
   AgentCompactConfig,
   AgentCompactSnippetMode,
@@ -101,11 +102,12 @@ export function buildAgentJsonPayload(results: ReportFileResult[]): AgentJsonPay
 }
 
 export function collectDiagnosticReportItems(results: ReportFileResult[]): DiagnosticReportItem[] {
-  return results.flatMap(result =>
-    result.diagnostics.map(diagnostic => {
-      const start = offsetToLineCol(result.source, diagnostic.range.start)
+  return results.flatMap(result => {
+    const lines = createLineIndex(result.source)
+    return result.diagnostics.map(diagnostic => {
+      const start = lines.at(diagnostic.range.start)
       const endOffset = Math.max(diagnostic.range.start, diagnostic.range.end - 1)
-      const end = offsetToLineCol(result.source, endOffset)
+      const end = lines.at(endOffset)
       return {
         ...diagnostic,
         filePath: result.filePath,
@@ -116,7 +118,7 @@ export function collectDiagnosticReportItems(results: ReportFileResult[]): Diagn
         snippet: collapseWhitespace(result.source.slice(diagnostic.range.start, diagnostic.range.end)) || '(empty span)',
       }
     })
-  )
+  })
 }
 
 export function offsetToLineCol(source: string, offset: number): { line: number; col: number } {

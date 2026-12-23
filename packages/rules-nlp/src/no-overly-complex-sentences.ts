@@ -1,5 +1,5 @@
 import type { Diagnostic, Rule, RuleInput } from '@faircopy/core'
-import { createDoc } from './utils.js'
+import { getSentences } from './utils.js'
 
 export interface NoOverlyComplexSentencesOptions {
   /** Maximum total conjunctions allowed in a single sentence. */
@@ -84,8 +84,7 @@ export const noOverlyComplexSentences: Rule<NoOverlyComplexSentencesOptions> = {
       })),
     ].sort((a, b) => b.phrase.length - a.phrase.length)
 
-    const doc = createDoc(text)
-    const sentences = doc.sentences().json({ offset: true, terms: { offset: true } })
+    const sentences = getSentences(text)
 
     const diagnostics: Diagnostic[] = []
 
