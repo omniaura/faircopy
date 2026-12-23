@@ -88,6 +88,7 @@ function explain({ packageName, rule, loaded, setting }: CatalogEntry): string {
 
 /** A default as one line: short lists in full, long ones by their start. */
 function summarize(value: unknown): string {
+  if (value === undefined) return 'not set'
   if (!Array.isArray(value)) return JSON.stringify(value)
   const names = value.map(item => typeof item === 'string' ? item : firstText(item))
   const shown: string[] = []

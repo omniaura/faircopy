@@ -103,7 +103,11 @@ export interface Rule<Opts = unknown> {
   readonly description: string
   /** Options schema — validated at config-load time. */
   readonly optionsSchema?: OptionsSchema<Opts>
-  /** Default options applied when user provides severity only. */
+  /**
+   * What the rule uses for each option that isn't set. Name every option here,
+   * with `undefined` for one that has no default: the CLI takes an option that
+   * isn't listed for a typing mistake.
+   */
   readonly defaults?: Opts
   /** Long help string, printed by `faircopy explain <rule-id>`. */
   readonly help?: string

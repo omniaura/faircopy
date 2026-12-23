@@ -69,7 +69,9 @@ async function loadRegistry(packageName: string, options: LoadRegistriesOptions)
   try {
     mod = await importRuleset(packageName, options.load) as RuleModule
   } catch (error) {
-    options.onError?.(packageName, (error as Error).message.split('\n')[0]!)
+    // A file can throw anything, not only an Error.
+    const reason = error instanceof Error ? error.message : String(error)
+    options.onError?.(packageName, reason.split('\n')[0]!)
     return null
   }
 

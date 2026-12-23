@@ -135,8 +135,10 @@ function checkOptions(id: string, rules: Rule[], setting: RuleConfig, problems: 
       problems.push(`rule "${id}" has no option "${name}"${didYouMean(name, known)}`)
       continue
     }
-    const expected = SHARED_OPTIONS.includes(name) ? 'list' : kindOf(defaults.find(entry => name in entry)?.[name])
-    if (value !== undefined && kindOf(value) !== expected) {
+    const standard = SHARED_OPTIONS.includes(name) ? [] : defaults.find(entry => name in entry)?.[name]
+    if (value === undefined || standard === undefined) continue
+    const expected = kindOf(standard)
+    if (kindOf(value) !== expected) {
       problems.push(`option "${name}" of rule "${id}" should be a ${expected}, not a ${kindOf(value)}`)
       delete options[name]
     }
