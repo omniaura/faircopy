@@ -1,6 +1,6 @@
 {
   "name": "@faircopy/config",
-  "version": "1.28.2",
+  "version": "1.29.0",
   "description": "defineConfig helper and type re-exports for faircopy",
   "type": "module",
   "exports": {
