@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url'
 import { createJiti } from 'jiti'
 import type { FaircopyConfig } from './types.js'
 
-const CANDIDATES = [
+/** The names a config can have, in the order they are looked for. */
+export const CONFIG_FILENAMES = [
   'faircopy.config.ts',
   'faircopy.config.js',
   'faircopy.config.mjs',
@@ -17,7 +18,7 @@ export interface LoadConfigResult {
 }
 
 export async function loadConfig(cwd: string = process.cwd()): Promise<LoadConfigResult> {
-  for (const filename of CANDIDATES) {
+  for (const filename of CONFIG_FILENAMES) {
     const configPath = path.resolve(cwd, filename)
 
     // Skip silently if the file doesn't exist
@@ -32,7 +33,7 @@ export async function loadConfig(cwd: string = process.cwd()): Promise<LoadConfi
 
   throw new ConfigError(
     `No faircopy config found in ${cwd}.\n` +
-    `Expected one of: ${CANDIDATES.join(', ')}\n` +
+    `Expected one of: ${CONFIG_FILENAMES.join(', ')}\n` +
     `Run \`faircopy init\` to scaffold one.`
   )
 }
@@ -49,6 +50,11 @@ export async function loadConfigFile(filename: string): Promise<LoadConfigResult
     if (err instanceof ConfigError) throw err
     throw new ConfigError(`Failed to load ${configPath}:\n${(err as Error).message}`)
   }
+}
+
+/** Import a package or a relative path as the config file itself would. */
+export async function importFromConfig(specifier: string, configPath: string): Promise<unknown> {
+  return createJiti(pathToFileURL(configPath).href, { moduleCache: false }).import(specifier)
 }
 
 /** Identity function for TypeScript inference. Same as @faircopy/config's defineConfig. */
