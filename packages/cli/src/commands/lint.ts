@@ -109,7 +109,11 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
   }))
   const summaryPath = process.env['GITHUB_STEP_SUMMARY']
   if (format === 'github' && summaryPath) {
-    await appendFile(summaryPath, formatGithubSummary(inReadingOrder(results), root, githubBlobUrl(process.env)))
+    const summary = formatGithubSummary(inReadingOrder(results), root, githubBlobUrl(process.env))
+    // The page is a copy of what was printed, so losing it doesn't fail the run.
+    await appendFile(summaryPath, summary).catch((error: Error) => {
+      process.stderr.write(`warn: could not write the step summary: ${error.message}\n`)
+    })
   }
 
   let errorCount = 0
