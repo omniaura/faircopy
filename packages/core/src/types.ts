@@ -7,7 +7,10 @@ export interface FaircopyConfig {
   adapters?: Adapter[]
   /** Optional rule packages to load so their rule IDs can be used bare. */
   rulesets?: string[]
-  /** Rule severity and options. Key is `<package>/<rule>` or bare `<rule>`. */
+  /**
+   * Rule severity and options. Key is `<package>/<rule>` or bare `<rule>`.
+   * Every rule takes `allowedPhrases`: nothing inside one of them is reported.
+   */
   rules: Record<string, RuleConfig>
   /** Disable .gitignore integration. Default false. */
   noGitignore?: boolean
@@ -90,6 +93,12 @@ export interface Rule<Opts = unknown> {
   readonly defaults?: Opts
   /** Long help string, printed by `faircopy explain <rule-id>`. */
   readonly help?: string
+  /**
+   * Everyday phrases that contain something the rule looks for and are fine,
+   * such as "learn more" for a rule about comparatives. The runner drops a
+   * finding that sits inside a match. Needs the `g` flag.
+   */
+  readonly everyday?: RegExp
   check(input: RuleInput<Opts>): Diagnostic[]
 }
 

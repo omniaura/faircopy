@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { withoutAllowed } from './allowed.js'
 import { createLineIndex } from './lines.js'
 import type { Adapter, Diagnostic, Rule, RuleConfig, Severity } from './types.js'
 
@@ -63,13 +64,15 @@ export async function lintFileWithCoverage(
     const found: Found[] = []
     for (const [ruleIndex, { rule, severity, options }] of rules.entries()) {
       if (severity === 'off') continue
-      const results = rule.check({
+      const findings = rule.check({
         text: extraction.text,
         sourceMap: extraction.sourceMap,
         filePath,
         options,
         meta: extraction.meta,
       })
+      const results = withoutAllowed(
+        findings, extraction.text, extraction.sourceMap, rule.everyday, options['allowedPhrases'])
       for (const diag of results) {
         const line = lines.at(diag.range.start).line
         const ignoredRules = ignoredLines.get(line)

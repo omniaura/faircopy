@@ -51,7 +51,7 @@ export const noQualifierCreep: Rule<NoQualifierCreepOptions> = {
     for (const pattern of patterns) {
       const matches = doc.match(pattern)
 
-      for (const occurrence of getMatchOccurrences(text, matches)) {
+      for (const occurrence of getMatchOccurrences(matches)) {
         const words = occurrence.text.trim().split(/\s+/)
         const qualifierWords = words.filter(word => qualifiers.has(word.toLowerCase().replace(/[^a-zA-Z]+$/, '')))
         if (qualifierWords.length <= maxQualifiers) continue

@@ -42,26 +42,43 @@ export function createDoc(text: string): DocView {
  */
 export function getSentences(text: string): JsonOffsetEntry[] {
   const passage = getPassage(text)
-  passage.sentences ??= passage.doc.json({ offset: true, terms: true })
+  passage.sentences ??= passage.doc.json({ offset: true, terms: true }).map(withOpeningMarks)
   return passage.sentences
 }
 
-export function getMatchOccurrences(text: string, matches: MatchView): MatchOccurrence[] {
+/**
+ * compromise counts an offset from the first letter, but its text also has the
+ * quote or bracket before it. Start the offset where the text starts.
+ */
+function withOpeningMarks(entry: JsonOffsetEntry): JsonOffsetEntry {
+  const start = entry.offset?.start
+  if (typeof start !== 'number') return entry
+  const opening = (entry.terms?.[0]?.pre ?? '').trimStart().length
+  return { ...entry, offset: { ...entry.offset, start: start - opening } }
+}
+
+/**
+ * Where each match is and what it says, without the quotes, brackets and
+ * punctuation around it.
+ */
+export function getMatchOccurrences(matches: MatchView): MatchOccurrence[] {
   const json = matches.json({ offset: true, text: true, terms: { offset: true } }) as JsonOffsetEntry[]
 
   return json.flatMap((entry) => {
-    const start = entry.offset?.start ?? entry.terms?.[0]?.offset?.start
-    const length = entry.offset?.length ?? sumTermLengths(entry.terms)
+    const first = entry.terms?.[0]
+    const last = entry.terms?.at(-1)
+    const start = first?.offset?.start
+    const lastStart = last?.offset?.start
+    if (typeof start !== 'number' || typeof lastStart !== 'number') return []
 
-    if (typeof start !== 'number' || typeof length !== 'number' || length <= 0) {
-      return []
-    }
+    const opening = (first?.pre ?? '').trimStart().length
+    const closing = (last?.post ?? '').trimEnd().length
+    const text = entry.text ?? ''
+    // A contraction's second word ("is" in "it's") has no letters of its own.
+    const end = lastStart + (last?.text ?? '').length
+    if (end <= start) return []
 
-    return [{
-      text: entry.text ?? text.slice(start, start + length),
-      start,
-      end: start + length,
-    }]
+    return [{ text: text.slice(opening, text.length - closing).trim(), start, end }]
   })
 }
 
@@ -71,17 +88,4 @@ export function getOccurrenceRange(sourceMap: number[], occurrence: MatchOccurre
   if (start === undefined || end === undefined) return null
 
   return { start, end: end + 1 }
-}
-
-function sumTermLengths(terms: JsonOffsetTerm[] | undefined): number | undefined {
-  if (!terms?.length) return undefined
-
-  let total = 0
-  for (const term of terms) {
-    const length = term.offset?.length
-    if (typeof length !== 'number') return undefined
-    total += length
-  }
-
-  return total
 }

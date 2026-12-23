@@ -93,7 +93,7 @@ test('frozen missed Ephemeris article: Markdown and rendered HTML expose the sam
     assert.deepEqual(result.coverage, { adapter: adapter.name, segments: 38, characters: 7540 })
     assert.deepEqual(counts, {
       'no-weasel-words': 1,
-      'no-stacked-adjectives': 8,
+      'no-stacked-adjectives': 4,
       'no-passive-voice': 6,
       'no-weak-modals': 1,
     })

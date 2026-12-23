@@ -107,10 +107,21 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
+// "Is a team based in Oslo" and "are in the shared folder" have a verb and a
+// participle that don't belong together. These words between them say so.
+const PHRASE_STARTERS = [
+  'a', 'an', 'the', 'this', 'that', 'these', 'those', 'my', 'your', 'his', 'her', 'its', 'our', 'their',
+  'about', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'over', 'to', 'under', 'with',
+  'and', 'but', 'if', 'or', 'so', 'than', 'because', 'while',
+  'how', 'what', 'when', 'where', 'which', 'who', 'whose', 'why',
+]
+
 function buildPassivePattern(auxiliaries: string[], participles: string[]): RegExp {
   const auxPattern = auxiliaries.map(escapeRegExp).join('|')
   const participlePattern = participles.map(escapeRegExp).join('|')
-  return new RegExp(`\\b(${auxPattern})\\s+(\\w+\\s+){0,3}(${participlePattern})\\b`, 'gi')
+  const gapWord = `(?!(?:${PHRASE_STARTERS.join('|')})\\b)\\w+\\s+`
+  // A hyphen after the participle makes an adjective: "is read-only".
+  return new RegExp(`\\b(${auxPattern})\\s+(${gapWord}){0,3}(${participlePattern})\\b(?!-)`, 'gi')
 }
 
 // Hundreds of participles take longer to compile than a passage takes to read.
