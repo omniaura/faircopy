@@ -1,3 +1,10 @@
+# [1.30.0](https://github.com/omniaura/faircopy/compare/v1.29.0...v1.30.0) (2026-12-23)
+
+
+### Features
+
+* **cli:** add init, rules and explain, and per-file rules ([#57](https://github.com/omniaura/faircopy/issues/57)) ([81849e9](https://github.com/omniaura/faircopy/commit/81849e9a97d3c6c9a8e4b79b2710ade144f2d64c))
+
 # [1.29.0](https://github.com/omniaura/faircopy/compare/v1.28.2...v1.29.0) (2026-12-23)
 
 
