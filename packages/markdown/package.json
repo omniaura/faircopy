@@ -1,6 +1,6 @@
 {
   "name": "@faircopy/markdown",
-  "version": "1.28.2",
+  "version": "1.29.0",
   "description": "Markdown prose adapter for faircopy with source maps",
   "type": "module",
   "exports": {
