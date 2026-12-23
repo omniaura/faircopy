@@ -15,6 +15,7 @@ cli
   .option('--format <name>', `Output format: ${FORMATS.join(' | ')}`, { default: 'pretty' })
   .option('--quiet', 'Suppress warnings; only errors')
   .option('--max-warnings <n>', 'Exit 1 if warnings exceed n')
+  .option('--concurrency <n>', 'Threads to use when there is a lot to read')
   .option('--no-color', 'Disable ANSI colors')
   .action(runLint)
 

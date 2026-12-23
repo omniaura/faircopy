@@ -28,6 +28,7 @@ faircopy --version
 | `--format <name>` | `pretty` | `pretty` / `json` / `github` / `sarif` / `compact` / `agent-compact` |
 | `--quiet` | false | Suppress warnings, only show errors |
 | `--max-warnings <n>` | unset | Exit 1 if warnings exceed n |
+| `--concurrency <n>` | cores, up to 8 | Threads to use when there is a lot to read |
 | `--no-color` | auto | Disable ANSI colors |
 
 ## Setting up

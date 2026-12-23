@@ -1,4 +1,5 @@
-export type { LintOptions, FileResult } from './commands/lint.js'
+export type { LintOptions } from './commands/lint.js'
+export type { FileResult } from './lint-files.js'
 export {
   loadRuleRegistries,
   findRuleInRegistries,

@@ -21,7 +21,10 @@ export interface FaircopyConfig {
   overrides?: FaircopyOverride[]
   /** Disable .gitignore integration. Default false. */
   noGitignore?: boolean
-  /** Maximum concurrent file processing. Defaults to os.cpus().length. */
+  /**
+   * How many threads the CLI may lint on. Defaults to the number of cores, up
+   * to 8. Set 1 if a rule or adapter keeps something from one file to the next.
+   */
   concurrency?: number
   /** Output formatter defaults. CLI flags may override the selected format. */
   output?: FaircopyOutputConfig

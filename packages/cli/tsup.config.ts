@@ -2,7 +2,7 @@ import { defineConfig } from 'tsup'
 
 export default defineConfig([
   {
-    entry: { cli: 'src/cli.ts' },
+    entry: { cli: 'src/cli.ts', 'lint-worker': 'src/lint-worker.ts' },
     format: 'esm',
     dts: false,
     sourcemap: true,

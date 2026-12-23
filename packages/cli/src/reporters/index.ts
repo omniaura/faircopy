@@ -4,7 +4,7 @@ import {
   formatAgentCompact,
 } from '@faircopy/core'
 import type { AgentCompactConfig, ResolvedRule } from '@faircopy/core'
-import type { FileResult } from '../commands/lint.js'
+import type { FileResult } from '../lint-files.js'
 import { formatGithub } from './github.js'
 import { formatPretty } from './pretty.js'
 import { formatSarif } from './sarif.js'
