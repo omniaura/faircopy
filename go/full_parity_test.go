@@ -97,6 +97,25 @@ func toGoldenDiags(fs []Finding) []goldenDiag {
 	return out
 }
 
+func jsxOptionsFromRow(opts map[string]any) JSXAdapterOptions {
+	var out JSXAdapterOptions
+	if v, ok := opts["lintExpressionStrings"].(bool); ok {
+		out.LintExpressionStrings = &v
+	}
+	list := func(v any) (names []string) {
+		items, _ := v.([]any)
+		for _, item := range items {
+			names = append(names, item.(string))
+		}
+		return names
+	}
+	if v, ok := opts["lintProseProps"].(map[string]any); ok {
+		out.ProseProps = list(v["props"])
+	}
+	out.SkipTags = list(opts["skipTags"])
+	return out
+}
+
 func makeAdapterFromRow(name string, opts map[string]any) Adapter {
 	switch name {
 	case "html":
@@ -118,9 +137,9 @@ func makeAdapterFromRow(name string, opts map[string]any) Adapter {
 	case "templ":
 		return TemplAdapter(TemplAdapterOptions{})
 	case "react":
-		return ReactAdapter(JSXAdapterOptions{})
+		return ReactAdapter(jsxOptionsFromRow(opts))
 	case "solid":
-		return SolidAdapter(JSXAdapterOptions{})
+		return SolidAdapter(jsxOptionsFromRow(opts))
 	case "astro":
 		return AstroAdapter(AstroAdapterOptions{})
 	default:
