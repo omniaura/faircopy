@@ -6,6 +6,12 @@ export interface NoFillerWordsOptions {
 
 const DEFAULT_WORDS = ['just']
 
+/** Where "just" carries meaning: a time, a condition or a contrast. */
+const EVERYDAY = new RegExp([
+  String.raw`\bjust\s+(?:now|once|yet|as|in\s+case|in\s+time)\b`,
+  String.raw`\bnot\s+just\b`,
+].join('|'), 'gi')
+
 export const noFillerWords: Rule<NoFillerWordsOptions> = {
   id: 'no-filler-words',
   description: 'Ban filler words that pad out a sentence without adding meaning',
@@ -13,6 +19,7 @@ export const noFillerWords: Rule<NoFillerWordsOptions> = {
   help: 'Filler words like "just" dilute your claim. ' +
     'Remove the word; if the sentence then feels too blunt, ' +
     'rewrite the surrounding copy instead of softening it.',
+  everyday: EVERYDAY,
 
   check({ text, sourceMap, options }: RuleInput<NoFillerWordsOptions>): Diagnostic[] {
     const diagnostics: Diagnostic[] = []

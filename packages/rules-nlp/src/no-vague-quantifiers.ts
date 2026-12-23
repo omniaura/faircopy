@@ -20,12 +20,21 @@ const DEFAULT_QUANTIFIERS = [
   'lots of',
 ]
 
+/** Questions, comparisons and fixed names rather than a missing number. */
+const EVERYDAY = new RegExp([
+  String.raw`\b(?:how|this|that|too|as|so|not)\s+many\b`,
+  String.raw`\b(?:one|many)-to-many\b`,
+  String.raw`\bmany-to-one\b`,
+  String.raw`\bmultiple[\s-]+choice\b`,
+].join('|'), 'gi')
+
 export const noVagueQuantifiers: Rule<NoVagueQuantifiersOptions> = {
   id: 'no-vague-quantifiers',
   description: 'Flag bare quantifiers without numeric anchors',
   defaults: { quantifiers: DEFAULT_QUANTIFIERS },
   help:
     'Vague quantifiers make claims hard to evaluate. Replace them with a number, range, or concrete scope when precision matters.',
+  everyday: EVERYDAY,
 
   check({ text, sourceMap, options }: RuleInput<NoVagueQuantifiersOptions>): Diagnostic[] {
     const diagnostics: Diagnostic[] = []
