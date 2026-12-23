@@ -156,6 +156,29 @@ test('mistakes in the config are named, with the likely fix', async t => {
   assert.deepEqual(byFile, { 'a.md': ['no-em-dash:warn'] })
 })
 
+test('a wrong option is named and left out, whichever way the rule is set', async t => {
+  const { run } = await configured(t, {
+    rulesets: ['@faircopy/rules-nlp', './own.mjs'],
+    rules: {
+      '*': ['off', { allowedPhrases: 'kitten' }],
+      'no-kittens': ['error', { allowedPhrases: ['a kitten', 7], anything: 1 }],
+      'no-overused-adverbs': ['warn', { adverbs: 'quickly' }],
+    },
+  }, {
+    'a.md': 'It quickly ran, quickly sat, quickly ate and quickly slept, a kitten.',
+    'own.mjs': `export const ruleRegistry = new Map([['no-kittens', {
+      id: 'no-kittens', description: 'x',
+      check: ({ text }) => [{ ruleId: 'no-kittens', message: 'x', range: { start: text.indexOf('kitten'), end: text.indexOf('kitten') + 6 } }],
+    }]])`,
+  })
+  const { byFile, stderr } = found(run)
+  assert.match(stderr, /warn: option "allowedPhrases" of rule "\*" should be a list of strings/)
+  assert.match(stderr, /warn: option "allowedPhrases" of rule "no-kittens" should be a list of strings/)
+  assert.match(stderr, /warn: option "adverbs" of rule "no-overused-adverbs" should be a list, not a string/)
+  assert.doesNotMatch(stderr, /anything/)
+  assert.deepEqual(byFile, { 'a.md': ['no-overused-adverbs:warn', 'no-kittens:error'] })
+})
+
 test('explain shows a rule, its options and its setting', async t => {
   const { run } = await configured(t, { rules: { '*': 'warn' } }, {})
   const set = run(['explain', 'no-weasel-words']).stdout

@@ -8,7 +8,7 @@ export interface NoOverusedAdverbsOptions {
   minLength?: number
   /** Adverbs that are allowed and do not count toward the threshold. */
   allowedAdverbs?: string[]
-  /** If provided, only these adverbs are checked. */
+  /** Check only these adverbs. An empty list checks them all. */
   adverbs?: string[]
 }
 
@@ -23,7 +23,7 @@ export const noOverusedAdverbs: Rule<NoOverusedAdverbsOptions> = {
     threshold: DEFAULT_THRESHOLD,
     minLength: DEFAULT_MIN_LENGTH,
     allowedAdverbs: DEFAULT_ALLOWED_ADVERBS,
-    adverbs: undefined,
+    adverbs: [],
   },
   help: 'Repeating the same adverb throughout a passage weakens copy and reads as filler. Replace the adverb with a stronger verb or adjective, cut it, or add it to allowedAdverbs if it is essential.',
 
@@ -31,7 +31,7 @@ export const noOverusedAdverbs: Rule<NoOverusedAdverbsOptions> = {
     const threshold = options.threshold ?? DEFAULT_THRESHOLD
     const minLength = options.minLength ?? DEFAULT_MIN_LENGTH
     const allowed = new Set((options.allowedAdverbs ?? DEFAULT_ALLOWED_ADVERBS).map(value => value.toLowerCase()))
-    const adverbFilter = options.adverbs ? new Set(options.adverbs.map(value => value.toLowerCase())) : null
+    const adverbFilter = options.adverbs?.length ? new Set(options.adverbs.map(value => value.toLowerCase())) : null
 
     const sentences = getSentences(text)
 
