@@ -101,6 +101,8 @@ function startWorker(input: WorkerInput, results: Array<FileResult | undefined>)
   return new Promise(resolve => {
     // What a config prints as it loads was already printed by the main thread.
     const worker = new Worker(file, { workerData: input, stdout: true, stderr: true })
+    worker.stdout.resume()
+    worker.stderr.resume()
     worker.on('message', ({ index, result }: WorkerMessage) => { results[index] = result })
     worker.on('error', () => resolve())
     worker.on('exit', () => resolve())
