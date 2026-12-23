@@ -41,6 +41,8 @@ rules: {
 
 Package-qualified IDs like `@faircopy/rules-nlp/no-passive-voice` still work and are required if another loaded ruleset exposes the same bare rule name.
 
+When both `no-passive-voice` rules are on, text that both flag is reported once: the more severe finding is kept, and the rule listed first wins a tie.
+
 ## Rules
 
 | Rule | Description |
