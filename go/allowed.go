@@ -3,6 +3,8 @@ package faircopy
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Port of packages/core/src/allowed.ts and of each rule's everyday phrases.
@@ -98,23 +100,43 @@ var everydayComparatives = everydayPattern(
 
 func (noVagueComparativesRule) everyday() *regexp.Regexp { return everydayComparatives }
 
-// allowedPhrasePattern matches a phrase in any letter case and across any run
-// of whitespace, and only as whole words.
-func allowedPhrasePattern(phrase string) *regexp.Regexp {
-	phrase = strings.TrimFunc(phrase, isJSSpace)
+// allowedPhraseMatches finds a phrase in units, in any letter case and across
+// any run of whitespace, and only as whole words. RE2 has no lookaround, so the
+// characters on each side are checked after a match.
+func allowedPhraseMatches(phrase, units string) [][]int {
+	phrase = newJSText(strings.TrimFunc(phrase, isJSSpace)).units
 	words := reJSWhitespace.ReplaceAllLiteralString(escapeRegexLiteral(phrase), sp+`+`)
-	before, after := "", ""
-	if isWordByte(phrase[0]) {
-		before = `\b`
+	re := regexp.MustCompile(`(?i)` + words)
+	first, _ := utf8.DecodeRuneInString(phrase)
+	last, _ := utf8.DecodeLastRuneInString(phrase)
+
+	var matches [][]int
+	for from := 0; from < len(units); {
+		m := re.FindStringIndex(units[from:])
+		if m == nil {
+			break
+		}
+		start, end := from+m[0], from+m[1]
+		before, _ := utf8.DecodeLastRuneInString(units[:start])
+		after, size := utf8.DecodeRuneInString(units[end:])
+		if isWordRune(first) && start > 0 && isWordRune(before) || isWordRune(last) && size > 0 && isWordRune(after) {
+			_, size = utf8.DecodeRuneInString(units[start:])
+			from = start + size
+			continue
+		}
+		matches = append(matches, []int{start, end})
+		from = end
 	}
-	if isWordByte(phrase[len(phrase)-1]) {
-		after = `\b`
-	}
-	return regexp.MustCompile(foldASCII(before + words + after))
+	return matches
 }
 
 func isWordByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// isWordRune says if r is a letter, digit or underscore of any language.
+func isWordRune(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r)
 }
 
 // withoutAllowed drops the findings that sit inside a phrase the project
@@ -124,9 +146,9 @@ func withoutAllowed(findings []Finding, in RuleInput, rule Rule) []Finding {
 		return findings
 	}
 	t := newJSText(in.Text)
-	spansOf := func(re *regexp.Regexp) [][2]int {
+	spansOf := func(matches [][]int) [][2]int {
 		var spans [][2]int
-		for _, m := range re.FindAllStringIndex(t.units, -1) {
+		for _, m := range matches {
 			if start, end, ok := in.mapRange(t.unitOfUnitsByte(m[0]), t.unitOfUnitsByte(m[1])); ok {
 				spans = append(spans, [2]int{start, end})
 			}
@@ -138,12 +160,12 @@ func withoutAllowed(findings []Finding, in RuleInput, rule Rule) []Finding {
 		phrases, _ := optStringSlice(o, "allowedPhrases")
 		for _, phrase := range phrases {
 			if strings.TrimFunc(phrase, isJSSpace) != "" {
-				allowed = append(allowed, spansOf(allowedPhrasePattern(phrase))...)
+				allowed = append(allowed, spansOf(allowedPhraseMatches(phrase, t.units))...)
 			}
 		}
 	}
 	if r, ok := rule.(everydayRule); ok {
-		harmless = spansOf(r.everyday())
+		harmless = spansOf(r.everyday().FindAllStringIndex(t.units, -1))
 	}
 	if len(allowed) == 0 && len(harmless) == 0 {
 		return findings

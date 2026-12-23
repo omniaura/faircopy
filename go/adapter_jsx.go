@@ -89,7 +89,7 @@ func (a *jsxAdapter) Extensions() []string { return []string{".tsx", ".jsx"} }
 func (a *jsxAdapter) Extract(_ string, source string) ([]ExtractedText, error) {
 	t := newJSText(source)
 	u := []rune(t.units)
-	p := &jsxParser{a: a, t: t, u: u}
+	p := &jsxParser{a: a, t: t, u: u, nodeEnds: map[int]int{}, braceEnds: map[int]int{}}
 	p.scanJS(0, len(u))
 	return p.out, nil
 }
@@ -99,6 +99,34 @@ type jsxParser struct {
 	t   *jsText
 	u   []rune
 	out []ExtractedText
+	// measuring counts the scans that only look for where something ends, and
+	// so extract nothing. What they find is kept in the maps, so a nested
+	// element is measured once however deep it is.
+	measuring int
+	nodeEnds  map[int]int
+	braceEnds map[int]int
+}
+
+func (p *jsxParser) push(text string, sourceMap []int, meta map[string]any) {
+	if p.measuring > 0 || strings.TrimFunc(text, isJSSpace) == "" {
+		return
+	}
+	p.out = append(p.out, ExtractedText{Text: text, SourceMap: sourceMap, Meta: meta})
+}
+
+// measureNode finds the end of the JSX element at start without extracting it.
+func (p *jsxParser) measureNode(start, limit int) (int, bool) {
+	if end, ok := p.nodeEnds[start]; ok {
+		return end, end > start
+	}
+	p.measuring++
+	end, ok := p.parseJSXNode(start, limit)
+	p.measuring--
+	if !ok {
+		end = start
+	}
+	p.nodeEnds[start] = end
+	return end, ok
 }
 
 func (p *jsxParser) skipWSAndComments(i, limit int) int {
@@ -128,97 +156,178 @@ func (p *jsxParser) skipWSAndComments(i, limit int) int {
 	return i
 }
 
-func (p *jsxParser) decodeJSString(start, limit int) (val string, end int, ok bool) {
+// decodeJSString reads the string or the template without `${}` at start, with
+// the source offset of each UTF-16 unit of its value.
+func (p *jsxParser) decodeJSString(start, limit int) (val string, sourceMap []int, end int, ok bool) {
 	if start >= limit {
-		return "", start, false
+		return "", nil, start, false
 	}
 	q := p.u[start]
-	if q != '"' && q != '\'' {
-		return "", start, false
+	if q != '"' && q != '\'' && q != '`' {
+		return "", nil, start, false
 	}
 	var out []rune
+	add := func(r rune, at int) {
+		if r >= 0x10000 && r < highStandIn {
+			r -= 0x10000
+			out = append(out, highStandIn+(r>>10), lowStandIn+(r&0x3FF))
+			sourceMap = append(sourceMap, at, at)
+			return
+		}
+		out = append(out, r)
+		sourceMap = append(sourceMap, at)
+	}
+	hex := func(from, to int) (rune, bool) {
+		if from >= to || to > limit {
+			return 0, false
+		}
+		cp, err := strconv.ParseInt(string(p.u[from:to]), 16, 32)
+		return rune(cp), err == nil && cp >= 0 && cp <= 0x10FFFF
+	}
 	for i := start + 1; i < limit; i++ {
 		ch := p.u[i]
 		if ch == q {
-			return fromUnits(string(out)), i + 1, true
+			return fromUnits(string(out)), sourceMap, i + 1, true
 		}
 		if ch == '\n' || ch == '\r' {
-			return "", start, false
-		}
-		if ch != '\\' {
-			out = append(out, ch)
+			if q != '`' {
+				return "", nil, start, false
+			}
+			add('\n', i)
+			if ch == '\r' && i+1 < limit && p.u[i+1] == '\n' {
+				i++
+			}
 			continue
 		}
-		if i+1 >= limit {
-			return "", start, false
+		if q == '`' && ch == '$' && i+1 < limit && p.u[i+1] == '{' {
+			return "", nil, start, false
 		}
+		if ch != '\\' {
+			add(ch, i)
+			continue
+		}
+		at := i
 		i++
+		if i >= limit {
+			return "", nil, start, false
+		}
 		switch p.u[i] {
 		case 'n':
-			out = append(out, '\n')
+			add('\n', at)
 		case 'r':
-			out = append(out, '\r')
+			add('\r', at)
 		case 't':
-			out = append(out, '\t')
+			add('\t', at)
 		case 'b':
-			out = append(out, '\b')
+			add('\b', at)
 		case 'f':
-			out = append(out, '\f')
+			add('\f', at)
 		case 'v':
-			out = append(out, '\v')
-		case '\\', '\'', '"':
-			out = append(out, p.u[i])
+			add('\v', at)
+		case '\n', 0x2028, 0x2029:
+			// A line continuation adds nothing.
+		case '\r':
+			if i+1 < limit && p.u[i+1] == '\n' {
+				i++
+			}
 		case 'u':
-			if i+1 < limit && p.u[i+1] == '{' {
-				end := i + 2
-				for end < limit && p.u[end] != '}' && p.u[end] != q {
-					end++
+			from, to, last := i+1, i+5, i+4
+			if from < limit && p.u[from] == '{' {
+				from++
+				to = from
+				for to < limit && p.u[to] != '}' && p.u[to] != q {
+					to++
 				}
-				if end < limit && p.u[end] == '}' && end > i+2 {
-					digits := string(p.u[i+2 : end])
-					valid := true
-					for _, d := range digits {
-						if !((d >= '0' && d <= '9') || (d >= 'a' && d <= 'f') || (d >= 'A' && d <= 'F')) {
-							valid = false
-							break
-						}
-					}
-					if valid {
-						trimmed := strings.TrimLeft(digits, "0")
-						if trimmed == "" {
-							trimmed = "0"
-						}
-						if len(trimmed) <= 6 {
-							if cp, err := strconv.ParseInt(trimmed, 16, 32); err == nil && cp <= 0x10FFFF {
-								out = append(out, rune(cp))
-								i = end
-								continue
-							}
-						}
-					}
-				}
-			} else if i+5 <= limit {
-				if cp, err := strconv.ParseInt(string(p.u[i+1:i+5]), 16, 32); err == nil {
-					out = append(out, rune(cp))
-					i += 4
-					continue
-				}
+				last = to
 			}
-			out = append(out, p.u[i])
+			if cp, ok := hex(from, to); ok {
+				add(cp, at)
+				i = last
+			} else {
+				add('u', at)
+			}
 		case 'x':
-			if i+3 <= limit {
-				if cp, err := strconv.ParseInt(string(p.u[i+1:i+3]), 16, 32); err == nil {
-					out = append(out, rune(cp))
-					i += 2
-					continue
-				}
+			if cp, ok := hex(i+1, i+3); ok {
+				add(cp, at)
+				i += 2
+			} else {
+				add('x', at)
 			}
-			out = append(out, p.u[i])
 		default:
-			out = append(out, p.u[i])
+			add(p.u[i], at)
 		}
 	}
-	return "", start, false
+	return "", nil, start, false
+}
+
+// jsxEntities are the character references JSX knows: the HTML 4 names. Any
+// other name stays as written.
+var jsxEntities = func() map[string]bool {
+	names := map[string]bool{}
+	for _, name := range strings.Fields(`
+	AElig Aacute Acirc Agrave Alpha Aring Atilde Auml Beta Ccedil Chi Dagger
+	Delta ETH Eacute Ecirc Egrave Epsilon Eta Euml Gamma Iacute Icirc Igrave
+	Iota Iuml Kappa Lambda Mu Ntilde Nu OElig Oacute Ocirc Ograve Omega Omicron
+	Oslash Otilde Ouml Phi Pi Prime Psi Rho Scaron Sigma THORN Tau Theta Uacute
+	Ucirc Ugrave Upsilon Uuml Xi Yacute Yuml Zeta aacute acirc acute aelig
+	agrave alefsym alpha amp and ang apos aring asymp atilde auml bdquo beta
+	brvbar bull cap ccedil cedil cent chi circ clubs cong copy crarr cup curren
+	dArr dagger darr deg delta diams divide eacute ecirc egrave empty emsp ensp
+	epsilon equiv eta eth euml euro exist fnof forall frac12 frac14 frac34 frasl
+	gamma ge gt hArr harr hearts hellip iacute icirc iexcl igrave image infin
+	int iota iquest isin iuml kappa lArr lambda lang laquo larr lceil ldquo le
+	lfloor lowast loz lrm lsaquo lsquo lt macr mdash micro middot minus mu nabla
+	nbsp ndash ne ni not notin nsub ntilde nu oacute ocirc oelig ograve oline
+	omega omicron oplus or ordf ordm oslash otilde otimes ouml para part permil
+	perp phi pi piv plusmn pound prime prod prop psi quot rArr radic rang raquo
+	rarr rceil rdquo real reg rfloor rho rlm rsaquo rsquo sbquo scaron sdot sect
+	shy sigma sigmaf sim spades sub sube sum sup sup1 sup2 sup3 supe szlig tau
+	there4 theta thetasym thinsp thorn tilde times trade uArr uacute uarr ucirc
+	ugrave uml upsih upsilon uuml weierp xi yacute yen yuml zeta zwj zwnj
+	`) {
+		names[name] = true
+	}
+	return names
+}()
+
+// decodeMarkup reads JSX text or the inside of an attribute's quotes, with the
+// source offset of each UTF-16 unit of its value.
+func (p *jsxParser) decodeMarkup(start, end int, joinCRLF bool) (string, []int) {
+	var out []rune
+	var sourceMap []int
+	for i := start; i < end; i++ {
+		if joinCRLF && p.u[i] == '\r' && i+1 < end && p.u[i+1] == '\n' {
+			out = append(out, '\n')
+			sourceMap = append(sourceMap, i)
+			i++
+			continue
+		}
+		if p.u[i] == '&' {
+			// Babel gives up on a reference longer than ten units.
+			semi := i + 1
+			for semi < end && semi <= i+10 && p.u[semi] != ';' {
+				semi++
+			}
+			if semi < end && semi <= i+10 && p.u[semi] == ';' {
+				token := string(p.u[i : semi+1])
+				decoded := token
+				if name := string(p.u[i+1 : semi]); jsxEntities[name] || strings.HasPrefix(name, "#") {
+					decoded = decodeHTMLEntityToken(token)
+				}
+				if decoded != token {
+					for _, r := range newJSText(decoded).units {
+						out = append(out, r)
+						sourceMap = append(sourceMap, i)
+					}
+					i = semi
+					continue
+				}
+			}
+		}
+		out = append(out, p.u[i])
+		sourceMap = append(sourceMap, i)
+	}
+	return fromUnits(string(out)), sourceMap
 }
 
 func (p *jsxParser) skipTemplateLiteral(i, limit int) int {
@@ -249,6 +358,15 @@ func (p *jsxParser) scanBalancedBraces(openPos, limit int) int {
 }
 
 func (p *jsxParser) findMatchingBrace(openPos, limit int) int {
+	if end, ok := p.braceEnds[openPos]; ok && end <= limit {
+		return end
+	}
+	end := p.matchBrace(openPos, limit)
+	p.braceEnds[openPos] = end
+	return end
+}
+
+func (p *jsxParser) matchBrace(openPos, limit int) int {
 	depth := 0
 	for i := openPos; i < limit; {
 		if unitsHasPrefix(p.u, i, "//") {
@@ -269,7 +387,7 @@ func (p *jsxParser) findMatchingBrace(openPos, limit int) int {
 		}
 		ch := p.u[i]
 		if ch == '"' || ch == '\'' {
-			_, end, ok := p.decodeJSString(i, limit)
+			_, _, end, ok := p.decodeJSString(i, limit)
 			if ok {
 				i = end
 				continue
@@ -280,6 +398,17 @@ func (p *jsxParser) findMatchingBrace(openPos, limit int) int {
 		if ch == '`' {
 			i = p.skipTemplateLiteralRaw(i, limit)
 			continue
+		}
+		if next := p.skipRegExp(i, limit); next > i {
+			i = next
+			continue
+		}
+		// An element's text can hold quotes and braces that aren't code.
+		if ch == '<' && p.prevTokenAllowsJSX(i) {
+			if end, ok := p.measureNode(i, limit); ok {
+				i = end
+				continue
+			}
 		}
 		if ch == '{' {
 			depth++
@@ -321,6 +450,35 @@ func isJSXIdentPart(r rune) bool {
 	return isJSXIdentStart(r) || (r >= '0' && r <= '9') || r == '-'
 }
 
+func (p *jsxParser) skipSpaces(i, limit int) int {
+	for i < limit && isJSSpace(p.u[i]) {
+		i++
+	}
+	return i
+}
+
+// skipRegExp returns the end of the regular expression at i, or i when the
+// slash there divides. A quote or a brace inside one isn't code.
+func (p *jsxParser) skipRegExp(i, limit int) int {
+	if p.u[i] != '/' || !p.prevTokenAllowsJSX(i) {
+		return i
+	}
+	inClass := false
+	for k := i + 1; k < limit && p.u[k] != '\n'; k++ {
+		switch ch := p.u[k]; {
+		case ch == '\\':
+			k++
+		case ch == '[':
+			inClass = true
+		case ch == ']':
+			inClass = false
+		case ch == '/' && !inClass:
+			return k + 1
+		}
+	}
+	return i
+}
+
 // prevTokenAllowsJSX checks whether '<' can begin a JSX element/fragment
 // (versus a TypeScript generic or less-than comparison).
 func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
@@ -337,6 +495,15 @@ func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
 				k--
 			}
 			i = k - 2
+			continue
+		}
+		// Skip backwards over a line that is only a comment.
+		first := i
+		for first > 0 && p.u[first-1] != '\n' {
+			first--
+		}
+		if first = p.skipSpaces(first, i); unitsHasPrefix(p.u, first, "//") {
+			i = first - 1
 			continue
 		}
 		break
@@ -384,7 +551,7 @@ func (p *jsxParser) scanJS(start, limit int) {
 		}
 		ch := p.u[i]
 		if ch == '"' || ch == '\'' {
-			_, end, ok := p.decodeJSString(i, limit)
+			_, _, end, ok := p.decodeJSString(i, limit)
 			if ok {
 				i = end
 				continue
@@ -396,8 +563,12 @@ func (p *jsxParser) scanJS(start, limit int) {
 			i = p.skipTemplateLiteral(i, limit)
 			continue
 		}
+		if next := p.skipRegExp(i, limit); next > i {
+			i = next
+			continue
+		}
 		if ch == '<' && p.prevTokenAllowsJSX(i) {
-			if end, ok := p.parseJSXNode(i, limit, false); ok {
+			if end, ok := p.parseJSXNode(i, limit); ok {
 				i = end
 				continue
 			}
@@ -414,10 +585,163 @@ func buildUnitSourceMap(start, length int) []int {
 	return m
 }
 
-func (p *jsxParser) parseJSXNode(start, limit int, skipping bool) (int, bool) {
+// topLevel calls visit at each unit of code in [start, end) that is outside
+// strings, comments, brackets and elements, until visit returns false.
+func (p *jsxParser) topLevel(start, end int, visit func(i int) bool) {
+	depth := 0
+	for i := start; i < end; {
+		if next := p.skipWSAndComments(i, end); next > i {
+			i = next
+			continue
+		}
+		ch := p.u[i]
+		if ch == '"' || ch == '\'' {
+			if _, _, next, ok := p.decodeJSString(i, end); ok {
+				i = next
+				continue
+			}
+		}
+		if ch == '`' {
+			i = p.skipTemplateLiteralRaw(i, end)
+			continue
+		}
+		if next := p.skipRegExp(i, end); next > i {
+			i = next
+			continue
+		}
+		if ch == '{' {
+			i = p.findMatchingBrace(i, end)
+			continue
+		}
+		if ch == '<' && p.prevTokenAllowsJSX(i) {
+			if next, ok := p.measureNode(i, end); ok {
+				i = next
+				continue
+			}
+		}
+		if ch == '(' || ch == '[' {
+			depth++
+		} else if ch == ')' || ch == ']' {
+			depth--
+		} else if depth == 0 && !visit(i) {
+			return
+		}
+		i++
+	}
+}
+
+// scanShown reads an expression whose value is shown on the page: a string,
+// either side of a condition, a fallback, and any JSX inside it. A template
+// with `${}` is left out, because its text isn't known here.
+func (p *jsxParser) scanShown(start, end int, meta func() map[string]any) {
+	start = p.skipWSAndComments(start, end)
+	if start >= end {
+		return
+	}
+	if val, sourceMap, next, ok := p.decodeJSString(start, end); ok && p.skipWSAndComments(next, end) == end {
+		p.push(val, sourceMap, meta())
+		return
+	}
+	if p.u[start] == '(' {
+		// Unwrap parentheses around the whole expression.
+		depth, wraps := 0, false
+		for i := start; i < end; {
+			ch := p.u[i]
+			if ch == '(' {
+				depth++
+			} else if ch == ')' {
+				depth--
+				if depth == 0 {
+					wraps = p.skipWSAndComments(i+1, end) == end
+					if wraps {
+						p.scanShown(start+1, i, meta)
+					}
+					break
+				}
+			} else if ch == '"' || ch == '\'' || ch == '`' {
+				if ch == '`' {
+					i = p.skipTemplateLiteralRaw(i, end)
+					continue
+				}
+				if _, _, next, ok := p.decodeJSString(i, end); ok {
+					i = next
+					continue
+				}
+			} else if ch == '{' {
+				i = p.findMatchingBrace(i, end)
+				continue
+			} else if ch == '<' && p.prevTokenAllowsJSX(i) {
+				if next, ok := p.measureNode(i, end); ok {
+					i = next
+					continue
+				}
+			} else if next := p.skipWSAndComments(i, end); next > i {
+				i = next
+				continue
+			}
+			i++
+		}
+		if wraps {
+			return
+		}
+	}
+
+	question, colon, nested := -1, -1, 0
+	fallback, and := -1, -1
+	arrow := false
+	p.topLevel(start, end, func(i int) bool {
+		is := func(op string) bool { return unitsHasPrefix(p.u, i, op) }
+		before := func(r rune) bool { return i > start && p.u[i-1] == r }
+		switch {
+		case question < 0 && is("=>"):
+			arrow = true
+			return false
+		case is("??") || is("||"):
+			if question < 0 {
+				fallback = i
+			}
+		case is("&&"):
+			if question < 0 {
+				and = i
+			}
+		case is("?") && !is("?.") && !before('?'):
+			if question < 0 {
+				question = i
+			} else {
+				nested++
+			}
+		case is(":") && question >= 0:
+			if nested == 0 {
+				colon = i
+				return false
+			}
+			nested--
+		}
+		return true
+	})
+	switch {
+	case arrow:
+		p.scanJS(start, end)
+	case colon >= 0:
+		p.scanJS(start, question)
+		p.scanShown(question+1, colon, meta)
+		p.scanShown(colon+1, end, meta)
+	case fallback >= 0:
+		// The left of `||` and `??` is shown. The left of `&&` is a condition.
+		p.scanShown(start, fallback, meta)
+		p.scanShown(fallback+2, end, meta)
+	case and >= 0:
+		p.scanJS(start, and)
+		p.scanShown(and+2, end, meta)
+	default:
+		p.scanJS(start, end)
+	}
+}
+
+func (p *jsxParser) parseJSXNode(start, limit int) (int, bool) {
 	// Fragment <> ... </>
 	if unitsHasPrefix(p.u, start, "<>") {
-		end := p.parseJSXChildren(start+2, limit, "", skipping)
+		end := p.parseJSXChildren(start+2, limit, "")
 		return end, true
 	}
 	if start+1 >= limit || !isJSXIdentStart(p.u[start+1]) {
@@ -448,10 +772,9 @@ func (p *jsxParser) parseJSXNode(start, limit int, skipping bool) (int, bool) {
 	tagLower := strings.ToLower(tagIdent)
 
 	type parsedAttr struct {
-		name      string
-		val       string
-		valStart  int
-		hasString bool
+		name       string
+		start, end int // inside the quotes or braces
+		isString   bool
 	}
 	var attrs []parsedAttr
 	hasIgnore := false
@@ -500,18 +823,16 @@ func (p *jsxParser) parseJSXNode(start, limit int, skipping bool) (int, bool) {
 				return start, false
 			}
 			if p.u[i] == '"' || p.u[i] == '\'' {
-				val, end, ok := p.decodeJSString(i, limit)
-				if !ok {
+				// No escapes here, and the string may run over lines.
+				end := unitsIndex(p.u, i+1, string(p.u[i]))
+				if end == -1 || end >= limit {
 					return start, false
 				}
-				attrs = append(attrs, parsedAttr{name: aName, val: val, valStart: i + 1, hasString: true})
-				i = end
+				attrs = append(attrs, parsedAttr{name: aName, start: i + 1, end: end, isString: true})
+				i = end + 1
 			} else if p.u[i] == '{' {
 				end := p.findMatchingBrace(i, limit)
-				// Also scan attribute expression for nested JSX (e.g. fallback={<p>...</p>})
-				if !skipping {
-					p.scanJS(i+1, end-1)
-				}
+				attrs = append(attrs, parsedAttr{name: aName, start: i + 1, end: end - 1})
 				i = end
 			} else {
 				return start, false
@@ -519,46 +840,43 @@ func (p *jsxParser) parseJSXNode(start, limit int, skipping bool) (int, bool) {
 		}
 	}
 
-	shouldSkip := skipping || (tagIdent != "" && p.a.skipTags[tagLower]) || hasIgnore
-	isSolidCF := p.a.solidMode && tagIdent != "" && solidControlFlow[tagIdent]
-	if !shouldSkip && !isSolidCF && p.a.lintProseProps {
+	skip := hasIgnore || (tagIdent != "" && p.a.skipTags[tagLower])
+	if skip {
+		p.measuring++
+		defer func() { p.measuring-- }()
+	}
+	propsAreCode := p.a.solidMode && tagIdent != "" && solidControlFlow[tagIdent]
+	if p.measuring == 0 {
 		for _, attr := range attrs {
-			if !attr.hasString || !p.a.proseProps[attr.name] {
-				continue
+			isProse := p.a.lintProseProps && !propsAreCode && p.a.proseProps[attr.name]
+			meta := func() map[string]any { return map[string]any{"type": "jsx-attr", "prop": attr.name} }
+			switch {
+			case attr.isString && isProse:
+				val, sourceMap := p.decodeMarkup(attr.start, attr.end, false)
+				p.push(val, sourceMap, meta())
+			case attr.isString:
+			case isProse:
+				p.scanShown(attr.start, attr.end, meta)
+			default:
+				p.scanJS(attr.start, attr.end)
 			}
-			if strings.TrimFunc(attr.val, isJSSpace) == "" {
-				continue
-			}
-			p.out = append(p.out, ExtractedText{
-				Text:      attr.val,
-				SourceMap: buildUnitSourceMap(attr.valStart, utf16Len(attr.val)),
-				Meta:      map[string]any{"type": "jsx-attr", "prop": attr.name},
-			})
 		}
 	}
 
 	if selfClosing {
 		return i, true
 	}
-	end := p.parseJSXChildren(i, limit, fullName, shouldSkip)
-	return end, true
+	return p.parseJSXChildren(i, limit, fullName), true
 }
 
-func (p *jsxParser) parseJSXChildren(start, limit int, tagName string, skipping bool) int {
+func (p *jsxParser) parseJSXChildren(start, limit int, tagName string) int {
 	textStart := start
 	flushText := func(end int) {
-		if skipping || end <= textStart {
+		if p.measuring > 0 || end <= textStart {
 			return
 		}
-		txt := p.t.sliceUnits(textStart, end)
-		if strings.TrimFunc(txt, isJSSpace) == "" {
-			return
-		}
-		p.out = append(p.out, ExtractedText{
-			Text:      txt,
-			SourceMap: buildUnitSourceMap(textStart, end-textStart),
-			Meta:      map[string]any{"type": "jsx-text"},
-		})
+		val, sourceMap := p.decodeMarkup(textStart, end, true)
+		p.push(val, sourceMap, map[string]any{"type": "jsx-text"})
 	}
 	for i := start; i < limit; {
 		if p.u[i] == '<' {
@@ -579,7 +897,7 @@ func (p *jsxParser) parseJSXChildren(start, limit int, tagName string, skipping 
 				continue
 			}
 			flushText(i)
-			if end, ok := p.parseJSXNode(i, limit, skipping); ok {
+			if end, ok := p.parseJSXNode(i, limit); ok {
 				i = end
 				textStart = i
 				continue
@@ -591,20 +909,11 @@ func (p *jsxParser) parseJSXChildren(start, limit int, tagName string, skipping 
 		if p.u[i] == '{' {
 			flushText(i)
 			end := p.findMatchingBrace(i, limit)
-			if !skipping {
-				innerStart := p.skipWSAndComments(i+1, end-1)
-				if p.a.lintExpressionStrings && innerStart < end-1 && (p.u[innerStart] == '"' || p.u[innerStart] == '\'') {
-					if val, strEnd, ok := p.decodeJSString(innerStart, end-1); ok && p.skipWSAndComments(strEnd, end-1) == end-1 {
-						if strings.TrimFunc(val, isJSSpace) != "" {
-							p.out = append(p.out, ExtractedText{
-								Text:      val,
-								SourceMap: buildUnitSourceMap(innerStart+1, utf16Len(val)),
-								Meta:      map[string]any{"type": "jsx-expression-string"},
-							})
-						}
-					} else {
-						p.scanJS(i+1, end-1)
-					}
+			if p.measuring == 0 {
+				if p.a.lintExpressionStrings {
+					p.scanShown(i+1, end-1, func() map[string]any {
+						return map[string]any{"type": "jsx-expression-string"}
+					})
 				} else {
 					p.scanJS(i+1, end-1)
 				}
