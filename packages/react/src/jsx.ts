@@ -41,7 +41,8 @@ interface Walk {
 }
 
 export function createJsxAdapter(dialect: JsxDialect, options: JsxAdapterOptions): Adapter {
-  const { lintProseProps = true } = options
+  // JavaScript callers may pass null for the default.
+  const lintProseProps = options.lintProseProps ?? true
   const settings = {
     lintExpressionStrings: options.lintExpressionStrings ?? true,
     proseProps: new Set(

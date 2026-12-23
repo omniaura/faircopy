@@ -134,15 +134,16 @@ test('a ruleset can be a file in the project', async t => {
 
 test('mistakes in the config are named, with the likely fix', async t => {
   const { run } = await configured(t, {
-    rulesets: ['@faircopy/rules-nlp', './missing.mjs'],
+    rulesets: ['@faircopy/rules-nlp', './missing.mjs', './throws.mjs'],
     rules: {
       'no-jargn': 'warn',
       'no-jargon': ['warn', { phrase: ['x'], phrases: 'leverage' }],
       'no-em-dash': 'warning',
       'no-weasel-words': 'on',
       'no-hedge-words': ['warn', { allowedPhrases: ['rather'] }],
+      'no-overused-adverbs': ['warn', { adverbs: ['quickly'] }],
     },
-  }, { 'a.md': 'A — b.' })
+  }, { 'a.md': 'A — b.', 'throws.mjs': `throw 'not today'` })
   const { byFile, stderr } = found(run)
   assert.match(stderr, /warn: unknown rule "no-jargn"; did you mean "no-jargon"\?/)
   assert.match(stderr, /warn: rule "no-jargon" has no option "phrase"; did you mean "phrases"\?/)
@@ -150,7 +151,8 @@ test('mistakes in the config are named, with the likely fix', async t => {
   assert.match(stderr, /warn: rule "no-em-dash" is set to "warning"; read as "warn"/)
   assert.match(stderr, /warn: rule "no-weasel-words" is set to "on"; use "off", "warn" or "error"/)
   assert.match(stderr, /warn: could not load ruleset "\.\/missing\.mjs": /)
-  assert.doesNotMatch(stderr, /allowedPhrases/)
+  assert.match(stderr, /warn: could not load ruleset "\.\/throws\.mjs": not today/)
+  assert.doesNotMatch(stderr, /allowedPhrases|overused/)
   assert.deepEqual(byFile, { 'a.md': ['no-em-dash:warn'] })
 })
 

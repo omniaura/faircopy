@@ -12,7 +12,7 @@ const SOURCES: Source[] = [
   { adapter: 'react', extensions: ['tsx', 'jsx'] },
   { adapter: 'markdown', extensions: ['md', 'markdown'] },
   { adapter: 'templ', extensions: ['templ'] },
-  { adapter: 'html', extensions: ['html'] },
+  { adapter: 'html', extensions: ['html', 'htm'] },
 ]
 
 const IGNORED = ['**/node_modules/**', '**/*.{test,spec,stories}.*', '**/CHANGELOG.md']

@@ -23,6 +23,7 @@ export const noOverusedAdverbs: Rule<NoOverusedAdverbsOptions> = {
     threshold: DEFAULT_THRESHOLD,
     minLength: DEFAULT_MIN_LENGTH,
     allowedAdverbs: DEFAULT_ALLOWED_ADVERBS,
+    adverbs: undefined,
   },
   help: 'Repeating the same adverb throughout a passage weakens copy and reads as filler. Replace the adverb with a stronger verb or adjective, cut it, or add it to allowedAdverbs if it is essential.',
 
