@@ -191,6 +191,10 @@ over lines">Don&rsquo;t &amp;amp; &nope; &#128512; &#x41; 😀 really{'It\'s \u{
 b really" : null}</p>`,
   },
   {
+    adapter: 'react', filePath: 'Comments.tsx', options: {},
+    source: `export const Page = () => <div>{ok ? load("a // b") : // it's a note\n  <p>After a note.</p>}{ok && // "one"\n  <p>After another.</p>}{ok ? "http://x" :\n  <p>After a link.</p>}</div>`,
+  },
+  {
     adapter: 'react', filePath: 'Options.tsx', options: { lintExpressionStrings: false, lintProseProps: { props: ['hint'] }, skipTags: ['quote'] },
     source: `export const Page = () => <p title="Prop" hint={ok ? "Mine" : null}>{ok ? "String" : <b>Element</b>}<quote>{ok && <p>Skipped.</p>}</quote></p>`,
   },

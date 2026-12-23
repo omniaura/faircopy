@@ -64,3 +64,7 @@ b really" : null}`)
     assert.equal(source.slice(start, start + 6), 'really')
   }
 })
+
+test('null for lintProseProps means the default', async () => {
+  assert.deepEqual((await read('<p title="Prop">Text</p>', { lintProseProps: null })).texts, ['Prop', 'Text'])
+})
