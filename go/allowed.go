@@ -51,7 +51,7 @@ func jsWhitespace(pattern string) string {
 }
 
 var everydaySuperlatives = everydayPattern(
-	`\b(?:at|to|from|near|on|off)\s+(?:the\s+)?(?:very\s+)?top\s*(?:$|[.,;:!?)]|(?:of|and|or|in|for|with|when|if|so|to|until|while|as)\b)`,
+	`\b(?:at|to|from|near|on|off)\s+(?:the\s+)?(?:very\s+)?top\s*(?:$|[.,;:!?)\r\n]|(?:of|and|or|in|for|with|when|if|so|to|until|while|as)\b)`,
 	`\btop[\s-]+(?:\d+|left|right|center|corner|half|level|row|edge|bar|menu|nav|navigation|section|margin|padding|of\s+the)\b`,
 	`\btop\s+to\s+bottom\b`,
 	`\bbest[\s-]+(?:practices?|regards|wishes|efforts?|guess|before|case|of\s+luck)\b`,

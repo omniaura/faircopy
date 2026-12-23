@@ -222,7 +222,7 @@ b really" : null}</p>`,
   },
   {
     adapter: 'react', filePath: 'Comments.tsx', options: {},
-    source: `export const Page = () => <div>{ok ? load("a // b") : // it's a note\n  <p>After a note.</p>}{ok && // "one"\n  <p>After another.</p>}{ok ? "http://x" :\n  <p>After a link.</p>}</div>`,
+    source: `export const Page = () => <div>{ok ? load("a // b") : // it's a note\n  <p>After a note.</p>}{ok && // "one"\n  <p>After another.</p>}{ok ? "http://x" :\n  <p>After a link.</p>}{/^https?:\\/\\//.test(u) ? <p>After a pattern.</p> : null}{ok /* a // b */ && <p>After a block.</p>}{ok /* a\n // b */ && <p>After two lines.</p>}{ok && /* "c" */ // d\n  <p>After both.</p>}</div>`,
   },
   {
     adapter: 'react', filePath: 'Options.tsx', options: { lintExpressionStrings: false, lintProseProps: { props: ['hint'] }, skipTags: ['quote'] },

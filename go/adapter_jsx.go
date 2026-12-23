@@ -89,7 +89,7 @@ func (a *jsxAdapter) Extensions() []string { return []string{".tsx", ".jsx"} }
 func (a *jsxAdapter) Extract(_ string, source string) ([]ExtractedText, error) {
 	t := newJSText(source)
 	u := []rune(t.units)
-	p := &jsxParser{a: a, t: t, u: u, nodeEnds: map[int]int{}, braceEnds: map[int]int{}}
+	p := &jsxParser{a: a, t: t, u: u, nodeEnds: map[int]int{}, braceEnds: map[int]int{}, comments: map[int]int{}}
 	p.scanJS(0, len(u))
 	return p.out, nil
 }
@@ -105,6 +105,8 @@ type jsxParser struct {
 	measuring int
 	nodeEnds  map[int]int
 	braceEnds map[int]int
+	// comments has the start of each comment read so far, by its last character.
+	comments map[int]int
 }
 
 func (p *jsxParser) push(text string, sourceMap []int, meta map[string]any) {
@@ -129,26 +131,39 @@ func (p *jsxParser) measureNode(start, limit int) (int, bool) {
 	return end, ok
 }
 
+// skipComment returns the end of the comment at i, or i when there is none. It
+// notes where the comment is, because reading backwards can't tell a comment
+// from a regular expression or a string that looks like one.
+func (p *jsxParser) skipComment(i, limit int) int {
+	end := limit
+	switch {
+	case unitsHasPrefix(p.u, i, "//"):
+		if nl := unitsIndex(p.u, i+2, "\n"); nl != -1 && nl < limit {
+			end = nl + 1
+		}
+	case unitsHasPrefix(p.u, i, "/*"):
+		if cl := unitsIndex(p.u, i+2, "*/"); cl != -1 && cl < limit {
+			end = cl + 2
+		}
+	default:
+		return i
+	}
+	last := end - 1
+	for last > i && isJSSpace(p.u[last]) {
+		last--
+	}
+	p.comments[last] = i
+	return end
+}
+
 func (p *jsxParser) skipWSAndComments(i, limit int) int {
 	for i < limit {
 		if isJSSpace(p.u[i]) {
 			i++
 			continue
 		}
-		if unitsHasPrefix(p.u, i, "//") {
-			nl := unitsIndex(p.u, i+2, "\n")
-			if nl == -1 || nl >= limit {
-				return limit
-			}
-			i = nl + 1
-			continue
-		}
-		if unitsHasPrefix(p.u, i, "/*") {
-			cl := unitsIndex(p.u, i+2, "*/")
-			if cl == -1 || cl >= limit {
-				return limit
-			}
-			i = cl + 2
+		if next := p.skipComment(i, limit); next > i {
+			i = next
 			continue
 		}
 		break
@@ -369,20 +384,8 @@ func (p *jsxParser) findMatchingBrace(openPos, limit int) int {
 func (p *jsxParser) matchBrace(openPos, limit int) int {
 	depth := 0
 	for i := openPos; i < limit; {
-		if unitsHasPrefix(p.u, i, "//") {
-			nl := unitsIndex(p.u, i+2, "\n")
-			if nl == -1 || nl >= limit {
-				return limit
-			}
-			i = nl + 1
-			continue
-		}
-		if unitsHasPrefix(p.u, i, "/*") {
-			cl := unitsIndex(p.u, i+2, "*/")
-			if cl == -1 || cl >= limit {
-				return limit
-			}
-			i = cl + 2
+		if next := p.skipComment(i, limit); next > i {
+			i = next
 			continue
 		}
 		ch := p.u[i]
@@ -479,31 +482,6 @@ func (p *jsxParser) skipRegExp(i, limit int) int {
 	return i
 }
 
-// lineCommentBefore finds where a `//` comment that covers i starts, or -1. It
-// reads the line up to i, so that a `//` inside a string isn't taken for one.
-func (p *jsxParser) lineCommentBefore(i int) int {
-	first := i
-	for first > 0 && p.u[first-1] != '\n' {
-		first--
-	}
-	quote := rune(0)
-	for k := first; k < i; k++ {
-		switch ch := rune(p.u[k]); {
-		case quote != 0 && ch == '\\':
-			k++
-		case quote != 0:
-			if ch == quote {
-				quote = 0
-			}
-		case ch == '"' || ch == '\'' || ch == '`':
-			quote = ch
-		case ch == '/' && p.u[k+1] == '/' && (k == first || p.u[k-1] != ':'):
-			return k
-		}
-	}
-	return -1
-}
-
 // prevTokenAllowsJSX checks whether '<' can begin a JSX element/fragment
 // (versus a TypeScript generic or less-than comparison).
 func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
@@ -513,17 +491,8 @@ func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
 			i--
 			continue
 		}
-		if i >= 1 && p.u[i-1] == '*' && p.u[i] == '/' {
-			// skip backwards over block comment
-			k := i - 2
-			for k >= 1 && !(p.u[k-1] == '/' && p.u[k] == '*') {
-				k--
-			}
-			i = k - 2
-			continue
-		}
-		if comment := p.lineCommentBefore(i); comment >= 0 {
-			i = comment - 1
+		if start, ok := p.comments[i]; ok {
+			i = start - 1
 			continue
 		}
 		break
@@ -553,20 +522,8 @@ func (p *jsxParser) prevTokenAllowsJSX(ltPos int) bool {
 
 func (p *jsxParser) scanJS(start, limit int) {
 	for i := start; i < limit; {
-		if unitsHasPrefix(p.u, i, "//") {
-			nl := unitsIndex(p.u, i+2, "\n")
-			if nl == -1 || nl >= limit {
-				return
-			}
-			i = nl + 1
-			continue
-		}
-		if unitsHasPrefix(p.u, i, "/*") {
-			cl := unitsIndex(p.u, i+2, "*/")
-			if cl == -1 || cl >= limit {
-				return
-			}
-			i = cl + 2
+		if next := p.skipComment(i, limit); next > i {
+			i = next
 			continue
 		}
 		ch := p.u[i]
