@@ -1,6 +1,6 @@
 import { collectDiagnosticReportItems } from '@faircopy/core'
 import type { ResolvedRule } from '@faircopy/core'
-import type { FileResult } from '../commands/lint.js'
+import type { FileResult } from '../lint-files.js'
 import { repositoryPath } from './github.js'
 
 const LEVEL = { error: 'error', warn: 'warning', off: 'none' } as const

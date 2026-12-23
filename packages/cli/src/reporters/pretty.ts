@@ -1,7 +1,7 @@
 import pc from 'picocolors'
 import { createLineIndex } from '@faircopy/core'
 import type { Diagnostic, LineIndex } from '@faircopy/core'
-import type { FileResult } from '../commands/lint.js'
+import type { FileResult } from '../lint-files.js'
 
 export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs: number): string {
   const lines: string[] = []

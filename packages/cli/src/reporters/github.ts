@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { collectDiagnosticReportItems, truncate } from '@faircopy/core'
 import type { DiagnosticReportItem } from '@faircopy/core'
-import type { FileResult } from '../commands/lint.js'
+import type { FileResult } from '../lint-files.js'
 
 /** GitHub rejects a step summary over 1 MiB, so stop well before it. */
 const MAX_SUMMARY_BYTES = 900_000

@@ -1,16 +1,15 @@
-import { appendFile, readFile } from 'node:fs/promises'
+import { appendFile } from 'node:fs/promises'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import {
   loadConfig,
   loadConfigFile,
   resolveFiles,
-  lintFileWithCoverage,
   ConfigError,
 } from '@faircopy/core'
-import type { Diagnostic, FileCoverage } from '@faircopy/core'
 import { formatGithubSummary, githubBlobUrl } from '../reporters/github.js'
 import { FORMATS, formatResults, inReadingOrder, isFormat } from '../reporters/index.js'
+import { lintFiles } from '../lint-files.js'
 import { loadProject } from '../project.js'
 import { version } from '../version.js'
 
@@ -19,14 +18,8 @@ export interface LintOptions {
   format?: string
   quiet?: boolean
   maxWarnings?: string | number
+  concurrency?: string | number
   color?: boolean
-}
-
-export interface FileResult {
-  filePath: string
-  diagnostics: Diagnostic[]
-  source: string
-  coverage: FileCoverage
 }
 
 export async function runLint(files: string[], options: LintOptions): Promise<void> {
@@ -42,6 +35,13 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
   const maxWarnings = options.maxWarnings === undefined ? Infinity : Number(options.maxWarnings)
   if (Number.isNaN(maxWarnings)) {
     process.stderr.write(`error: --max-warnings needs a number, not "${options.maxWarnings}"\n`)
+    process.exit(2)
+    return
+  }
+
+  const concurrency = options.concurrency === undefined ? undefined : Number(options.concurrency)
+  if (concurrency !== undefined && !(concurrency >= 1)) {
+    process.stderr.write(`error: --concurrency needs a number from 1, not "${options.concurrency}"\n`)
     process.exit(2)
     return
   }
@@ -67,23 +67,17 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
   for (const problem of project.problems) process.stderr.write(`warn: ${problem}\n`)
 
   const adapters = config.adapters ?? []
-  const results: FileResult[] = []
+  const results = await lintFiles(filePaths, { adapters, project }, configPath, concurrency ?? config.concurrency)
   let unsupported = 0
-
-  for (const filePath of filePaths) {
-    const source = await readFile(filePath, 'utf-8')
-    const linted = await lintFileWithCoverage(filePath, source, adapters, project.rulesFor(filePath))
-    let diagnostics = linted.diagnostics
-    if (!linted.coverage.adapter) {
+  for (const result of results) {
+    const { filePath, coverage } = result
+    if (!coverage.adapter) {
       unsupported++
       process.stderr.write(`error: no adapter supports ${filePath}; register an adapter for ${path.extname(filePath) || '(no extension)'}\n`)
-    } else if (linted.coverage.characters === 0) {
-      process.stderr.write(`warn: no prose extracted from ${filePath} by ${linted.coverage.adapter}\n`)
+    } else if (coverage.characters === 0) {
+      process.stderr.write(`warn: no prose extracted from ${filePath} by ${coverage.adapter}\n`)
     }
-    if (options.quiet) {
-      diagnostics = diagnostics.filter(d => d.severity === 'error')
-    }
-    results.push({ filePath, diagnostics, source, coverage: linted.coverage })
+    if (options.quiet) result.diagnostics = result.diagnostics.filter(d => d.severity === 'error')
   }
 
   const inspected = results.filter(result => result.coverage.characters > 0).length
