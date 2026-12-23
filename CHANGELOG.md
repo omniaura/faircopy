@@ -1,3 +1,10 @@
+## [1.28.1](https://github.com/omniaura/faircopy/compare/v1.28.0...v1.28.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **core:** report a phrase once when two packs share a rule id ([#52](https://github.com/omniaura/faircopy/issues/52)) ([c1ae764](https://github.com/omniaura/faircopy/commit/c1ae764231056de653098de01200b9b07b2400d8))
+
 # [1.28.0](https://github.com/omniaura/faircopy/compare/v1.27.3...v1.28.0) (2026-12-06)
 
 
