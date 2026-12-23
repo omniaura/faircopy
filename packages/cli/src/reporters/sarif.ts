@@ -59,5 +59,6 @@ export function formatSarif(results: FileResult[], rules: ResolvedRule[], root: 
 
 function artifactLocation(file: string): { uri: string; uriBaseId?: string } {
   const uri = encodeURI(file).replace(/[#?]/g, encodeURIComponent)
+  if (/^[a-z]:\//i.test(file)) return { uri: `file:///${uri}` }
   return file.startsWith('/') ? { uri: `file://${uri}` } : { uri, uriBaseId: '%SRCROOT%' }
 }

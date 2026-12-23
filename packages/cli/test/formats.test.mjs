@@ -78,6 +78,13 @@ test('github lists every finding on the summary page', async t => {
   assert.match(text, /\[59\]\(https:\/\/github\.example\/o\/r\/blob\/abc\/a\.md#L59\)/)
 })
 
+test('a summary page that cannot be written does not fail the run', async t => {
+  const { cwd, run } = await project(t, 'It is fast.\n')
+  const result = run(['--format', 'github'], { GITHUB_STEP_SUMMARY: path.join(cwd, 'missing', 'summary.md') })
+  assert.equal(result.status, 0)
+  assert.match(result.stderr, /warn: could not write the step summary: ENOENT/)
+})
+
 test('sarif names each rule once and points each result at its rule', async t => {
   const { run } = await project(t, COPY, 'docs/a b.md')
   const log = JSON.parse(run(['--format', 'sarif']).stdout)
