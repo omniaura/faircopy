@@ -1,6 +1,6 @@
 {
   "name": "@faircopy/solid",
-  "version": "1.28.1",
+  "version": "1.28.2",
   "description": "SolidJS adapter for faircopy — extracts prose from .tsx and .jsx files",
   "type": "module",
   "exports": {
@@ -16,7 +16,7 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "echo 'no tests'",
+    "test": "node --test test/*.test.mjs",
     "prepublishOnly": "pnpm run build"
   },
   "dependencies": {

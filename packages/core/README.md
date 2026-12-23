@@ -85,6 +85,11 @@ interface ExtractedText { text, sourceMap, meta? }
 
 See [types.ts](src/types.ts) for the full schema.
 
+A `Rule` can carry `everyday`, a pattern (with the `g` flag) of phrases that
+contain something it looks for and are fine, such as "learn more" for a rule
+about comparatives. The runner leaves out a finding inside a longer everyday
+phrase, and one inside any phrase in the rule's `allowedPhrases` option.
+
 ## Agent Output
 
 `@faircopy/core/reporting` exposes reusable formatters for CLI, docs, and integrations:

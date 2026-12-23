@@ -28,12 +28,13 @@ export default defineConfig({
 
 ## What gets extracted
 
-- **JSXText nodes** — visible text content between tags
-- **JSX expression string literals** `{'like this'}` when `lintExpressionStrings` is true
-- **Prose attribute values** for `label`, `placeholder`, `alt`, `title`, `aria-label`, `aria-description`, `tooltip`, `description` when `lintProseProps` is true
+- **JSXText nodes** — visible text content between tags, including elements inside conditions, `.map()` callbacks, and props such as `footer={<p>…</p>}`
+- **JSX expression strings** when `lintExpressionStrings` is true: `{'like this'}`, both sides of `{ok ? 'Save' : 'Saved'}`, and fallbacks such as `{name || 'No name yet'}`
+- **Prose attribute values** for `label`, `placeholder`, `alt`, `title`, `aria-label`, `aria-description`, `tooltip`, `description` when `lintProseProps` is true, written as a string or as an expression like the ones above
 
 ## What gets skipped
 
 - Subtrees inside `<script>`, `<style>`, `<code>`, `<pre>`, `<kbd>` tags
 - Any element with a `data-faircopy-ignore` attribute
 - Whitespace-only text nodes
+- Templates with `${}`, function arguments, and other strings in code

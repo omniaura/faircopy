@@ -64,6 +64,8 @@ rules: {
 }
 ```
 
+A dash on its own, as in an empty table cell, is left alone.
+
 ---
 
 ### `no-weasel-words`

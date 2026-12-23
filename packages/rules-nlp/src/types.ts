@@ -1,5 +1,8 @@
 export interface JsonOffsetTerm {
   text?: string
+  /** The punctuation and whitespace on each side of the word. */
+  pre?: string
+  post?: string
   offset?: { start?: number; length?: number }
   tags?: string[]
 }

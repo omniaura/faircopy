@@ -39,6 +39,22 @@ export default defineConfig({
 })
 ```
 
+### Allow a phrase
+
+Every rule takes `allowedPhrases`. Nothing inside one of those phrases is
+reported, whatever its letter case:
+
+```ts
+rules: {
+  'no-superlative-claims': ['warn', { allowedPhrases: ['Best Buy', 'top secret'] }],
+  'no-passive-voice': ['warn', { allowedPhrases: ['is licensed'] }],
+}
+```
+
+Rules already leave out everyday phrases that only look like a problem, such as
+"learn more", "just now", "how many" and "at the top". To skip a single line
+instead, use an [ignore comment](packages/core#ignore-comments).
+
 ## Run
 
 ```sh

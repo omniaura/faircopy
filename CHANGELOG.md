@@ -1,3 +1,10 @@
+## [1.28.2](https://github.com/omniaura/faircopy/compare/v1.28.1...v1.28.2) (2026-12-23)
+
+
+### Performance Improvements
+
+* parse each passage once instead of once per rule ([#53](https://github.com/omniaura/faircopy/issues/53)) ([b60424f](https://github.com/omniaura/faircopy/commit/b60424f630950c260436607413137fdaf674b221))
+
 ## [1.28.1](https://github.com/omniaura/faircopy/compare/v1.28.0...v1.28.1) (2026-12-23)
 
 

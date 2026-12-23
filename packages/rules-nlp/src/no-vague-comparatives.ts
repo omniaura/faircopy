@@ -30,12 +30,23 @@ const DEFAULT_OPTIONS: Required<NoVagueComparativesOptions> = {
   requireThan: true,
 }
 
+/** An amount, an action or a fixed name rather than a claim with no baseline. */
+const EVERYDAY = new RegExp([
+  String.raw`(?:\b\d[\d,.]*|\b(?:any|no|once|one|two|three|a\s+few|several|many))\s+(?:more|less)\b`,
+  String.raw`\b[\w%]+\s+or\s+(?:more|less|fewer|higher|lower|greater|better|worse|bigger|smaller|faster|slower)\b`,
+  String.raw`\b(?:show|see|view|load|read|learn|hear|find\s+out|ask\s+for|tell\s+\w+)\s+(?:more|less)\b`,
+  String.raw`\bmore\s+(?:details?|info|information|about|actions)\b`,
+  String.raw`\blower[\s-]+(?:case|left|right|bound|limit)\b`,
+  String.raw`\bhigher[\s-]+(?:order|education)\b`,
+].join('|'), 'gi')
+
 export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
   id: 'no-vague-comparatives',
   description: 'Flag comparative claims that omit a clear baseline',
   defaults: { ...DEFAULT_OPTIONS },
   help: 'Comparative words like "better" or "faster" only persuade when the reader knows what is being compared. ' +
     'Add "than" and a concrete baseline, or rephrase with a specific metric.',
+  everyday: EVERYDAY,
 
   check({ text, sourceMap, options }: RuleInput<NoVagueComparativesOptions>): Diagnostic[] {
     const comparatives = new Set(
@@ -51,7 +62,7 @@ export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
       const lower = value.toLowerCase()
       return [...comparatives].some(word => lower.includes(word))
     }
-    if (!mayCompare(text)) return []
+    if (!mayCompare(text) || isLabel(text)) return []
 
     const diagnostics: Diagnostic[] = []
     const seenRanges: Array<{ start: number; end: number }> = []
@@ -80,20 +91,20 @@ export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
       for (const pattern of patterns) {
         const matches = sentenceDoc.match(pattern)
 
-        for (const occurrence of getMatchOccurrences(sentenceText, matches)) {
-          const words = occurrence.text.trim().toLowerCase().split(/\s+/)
+        for (const occurrence of getMatchOccurrences(matches)) {
+          const words = occurrence.text.toLowerCase().split(/\s+/)
           const matchedComparative = words.find(word => comparatives.has(word.replace(/[^a-zA-Z]+$/, '')))
           if (!matchedComparative) continue
 
           // Occurrence offsets are relative to the sentence; convert to full-text offsets.
-          const trailingPunctuation = occurrence.text.match(/[^a-zA-Z\s]+$/)?.[0].length ?? 0
           const occurrenceStart = sentenceStart + occurrence.start
-          const occurrenceEnd = sentenceStart + occurrence.end - trailingPunctuation
+          const occurrenceEnd = sentenceStart + occurrence.end
 
           if (seenRanges.some(range => occurrenceStart < range.end && occurrenceEnd > range.start)) continue
           seenRanges.push({ start: occurrenceStart, end: occurrenceEnd })
 
           if (requireThan && sentenceDoc.has('than')) continue
+          if (countsMore(text, occurrenceStart, occurrenceEnd)) continue
 
           const range = getOccurrenceRange(sourceMap, { text: occurrence.text, start: occurrenceStart, end: occurrenceEnd })
           if (!range) continue
@@ -101,7 +112,7 @@ export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
           diagnostics.push({
             ruleId: 'no-vague-comparatives',
             severity: 'warn',
-            message: `comparative "${occurrence.text.trim().replace(/[^a-zA-Z\s]+$/, '')}" needs a baseline — add "than" or a concrete comparison`,
+            message: `comparative "${occurrence.text}" needs a baseline — add "than" or a concrete comparison`,
             range,
             help: noVagueComparatives.help,
           })
@@ -111,4 +122,17 @@ export const noVagueComparatives: Rule<NoVagueComparativesOptions> = {
 
     return diagnostics.sort((left, right) => left.range.start - right.range.start)
   },
+}
+
+/** One word on its own, such as a "More" button, makes no claim. */
+function isLabel(text: string): boolean {
+  return !/\s/.test(text.trim())
+}
+
+/**
+ * A passage that opens with a lower-case "more" continues a number the adapter
+ * could not read, such as `{count} more`.
+ */
+function countsMore(text: string, start: number, end: number): boolean {
+  return /^(?:more|less)\b/.test(text.slice(start, end)) && text.slice(0, start).trim() === ''
 }

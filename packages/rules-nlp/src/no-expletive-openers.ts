@@ -26,7 +26,7 @@ export const noExpletiveOpeners: Rule<NoExpletiveOpenersOptions> = {
 
     for (const phrase of phrases) {
       const matches = doc.match(phrase)
-      for (const occurrence of getMatchOccurrences(text, matches)) {
+      for (const occurrence of getMatchOccurrences(matches)) {
         if (!startsSentence(text, occurrence.start)) continue
 
         const range = getOccurrenceRange(sourceMap, occurrence)
