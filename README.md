@@ -22,6 +22,9 @@ npm i -D faircopy @faircopy/astro @faircopy/markdown
 
 ## Configure
 
+`npx faircopy init` writes a config that fits the files in your project. Or
+write one by hand:
+
 ```ts
 // faircopy.config.ts
 import { defineConfig } from '@faircopy/config'
@@ -38,6 +41,22 @@ export default defineConfig({
   },
 })
 ```
+
+### Allow a phrase
+
+Every rule takes `allowedPhrases`. Nothing inside one of those phrases is
+reported, whatever its letter case:
+
+```ts
+rules: {
+  'no-superlative-claims': ['warn', { allowedPhrases: ['Best Buy', 'top secret'] }],
+  'no-passive-voice': ['warn', { allowedPhrases: ['is licensed'] }],
+}
+```
+
+Rules already leave out everyday phrases that only look like a problem, such as
+"learn more", "just now", "how many" and "at the top". To skip a single line
+instead, use an [ignore comment](packages/core#ignore-comments).
 
 ## Run
 
@@ -116,7 +135,9 @@ export default defineConfig({
 - run: npx faircopy lint --format github
 ```
 
-`--format github` emits `::error` workflow commands so diagnostics appear as inline PR annotations.
+`--format github` shows findings as annotations on the changed lines, and lists
+all of them on the step's summary page. `--format sarif` writes a file that
+[GitHub code scanning](packages/cli#output-formats) can read.
 
 ## Claude Code plugin
 
@@ -129,59 +150,40 @@ Install the plugin to get a stop hook (blocks the turn if lint errors are found)
 
 ## Rules
 
-| Rule | Default | Description |
-|---|---|---|
-| `no-em-dash` | `error` | Ban `—` in marketing copy |
-| `no-weasel-words` | `error` | Ban `actually`, `truly`, `really`, `literally` |
-| `no-rhetorical-scaffolding` | `error` | Ban `X is Y, not Z`, `Without X / With X`, and standalone `That distinction matters.` announcements |
-| `no-passive-voice` | `warn` | Flag likely passive-voice constructions |
-| `no-complex-readability` | `warn` | Flag prose whose Flesch-Kincaid grade level exceeds a target |
+`npx faircopy rules` lists every rule and how your project sets it, and
+`npx faircopy explain <rule>` says what a rule wants and lists its options.
 
-Optional NLP rules live in `@faircopy/rules-nlp`. Load the ruleset once to configure its rules with bare IDs:
+`@faircopy/rules-default` is always loaded:
+
+| Rule | Description |
+|---|---|
+| `no-em-dash` | Ban `—` in marketing copy |
+| `no-weasel-words` | Ban `actually`, `truly`, `really`, `literally` |
+| `no-rhetorical-scaffolding` | Ban `X is Y, not Z`, `Without X / With X`, and standalone `That distinction matters.` announcements |
+| `no-filler-words` | Ban filler words, `just` unless you list others |
+| `no-cliches` | Flag overused phrases |
+| `no-redundant-phrases` | Flag wordy phrases such as `in order to` |
+| `no-non-inclusive-language` | Flag non-inclusive terms and suggest neutral ones |
+| `no-passive-voice` | Flag likely passive-voice constructions |
+| `no-complex-sentences` | Flag sentences whose Flesch-Kincaid grade level exceeds a target |
+| `no-repetitive-sentence-startings` | Flag consecutive sentences that start with the same word |
+
+[`@faircopy/rules-nlp`](packages/rules-nlp) adds 29 that read grammar, such as
+noun strings, vague claims and weak verbs:
 
 ```ts
 export default defineConfig({
   rulesets: ['@faircopy/rules-nlp'],
   rules: {
-    'no-adverb-overuse': 'warn',
-    'no-expletive-openers': 'warn',
-    'no-filter-words': 'warn',
-    'no-future-promises': 'warn',
-    'no-hedge-words': 'warn',
-    'no-jargon': 'warn',
-    'no-passive-voice': 'warn',
-    'no-weak-modals': 'warn',
-    'no-stacked-adjectives': 'warn',
-    'no-nominalized-phrases': 'warn',
-    'no-pronoun-led-claims': 'warn',
-    'no-buzzword-stacks': 'warn',
-    'no-complex-readability': 'warn',
-    'no-vague-quantifiers': 'warn',
-    'no-meaningless-modifiers': 'warn',
-    'no-superlative-claims': 'warn',
+    '*': 'warn',
+    'no-em-dash': 'error',
+    'no-adverb-overuse': 'off',
   },
 })
 ```
 
-Use a package-qualified ID if two loaded rulesets expose the same bare rule name.
-
-| Rule | Description |
-|---|---|
-| `@faircopy/rules-nlp/no-adverb-overuse` | Flag sentences with more than two adverbs ending in `-ly` |
-| `@faircopy/rules-nlp/no-expletive-openers` | Flag sentence openings like `There are` |
-| `@faircopy/rules-nlp/no-filter-words` | Ban filter phrases like `I think` and `it seems` |
-| `@faircopy/rules-nlp/no-future-promises` | Flag future-tense promises like `will help you` |
-| `@faircopy/rules-nlp/no-hedge-words` | Flag hedge words like `kind of` and `somewhat` |
-| `@faircopy/rules-nlp/no-jargon` | Flag business jargon like `leverage` and `circle back` |
-| `@faircopy/rules-nlp/no-passive-voice` | Flag likely passive-voice constructions |
-| `@faircopy/rules-nlp/no-weak-modals` | Flag hedged modal claims like `can help` and `might improve` |
-| `@faircopy/rules-nlp/no-stacked-adjectives` | Flag noun phrases with multiple adjectives before the noun |
-| `@faircopy/rules-nlp/no-nominalized-phrases` | Flag nominalized `X of Y` phrases like `optimization of onboarding` |
-| `@faircopy/rules-nlp/no-pronoun-led-claims` | Flag vague sentence openers like `This helps` and `It enables` |
-| `@faircopy/rules-nlp/no-buzzword-stacks` | Flag sentences overloaded with abstract benefit nouns |
-| `@faircopy/rules-nlp/no-vague-quantifiers` | Flag bare quantifiers without numeric anchors |
-| `@faircopy/rules-nlp/no-meaningless-modifiers` | Flag intensifiers like `very` and `obviously` that add no information |
-| `@faircopy/rules-nlp/no-superlative-claims` | Flag unproven superlatives like `best` and `world-class` |
+See [`@faircopy/config`](packages/config) for turning on whole rulesets, setting
+different rules for some files, and loading rules of your own.
 
 ## Packages
 

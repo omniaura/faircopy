@@ -1,5 +1,6 @@
 import type { Diagnostic, Rule, RuleInput } from '@faircopy/core'
-import { createDoc } from './utils.js'
+import type { JsonOffsetTerm } from './types.js'
+import { getSentences } from './utils.js'
 
 export interface SentenceComplexityOptions {
   /** Maximum number of words allowed in a single sentence. */
@@ -23,8 +24,7 @@ export const sentenceComplexity: Rule<SentenceComplexityOptions> = {
     const maxWordCount = options.maxWordCount ?? DEFAULT_OPTIONS.maxWordCount
     const maxClauseCount = options.maxClauseCount ?? DEFAULT_OPTIONS.maxClauseCount
 
-    const doc = createDoc(text)
-    const sentences = doc.sentences().json({ offset: true, terms: { offset: true, tags: true } })
+    const sentences = getSentences(text)
 
     const diagnostics: Diagnostic[] = []
 
@@ -34,10 +34,7 @@ export const sentenceComplexity: Rule<SentenceComplexityOptions> = {
       const terms = sentence.terms.filter(term => /[a-zA-Z0-9]/.test(term.text ?? ''))
       const wordCount = terms.length
 
-      const clauseCount = terms.filter((term) => {
-        const tags = term.tags ?? []
-        return tags.includes('Verb') && !tags.includes('Gerund') && !tags.includes('Infinitive') && !tags.includes('Particle')
-      }).length
+      const clauseCount = countClauses(terms)
 
       if (wordCount <= maxWordCount && clauseCount <= maxClauseCount) continue
 
@@ -68,4 +65,24 @@ export const sentenceComplexity: Rule<SentenceComplexityOptions> = {
 
     return diagnostics
   },
+}
+
+/** Count verbs, with a helper and the verb it helps ("may have been removed") as one. */
+function countClauses(terms: JsonOffsetTerm[]): number {
+  let count = 0
+  let helping = false
+
+  for (const { tags = [], post = '' } of terms) {
+    const finite = tags.includes('Verb')
+      && !tags.includes('Gerund') && !tags.includes('Infinitive') && !tags.includes('Particle')
+    if (finite) {
+      if (!helping) count += 1
+      helping = tags.includes('Auxiliary') || tags.includes('Copula') || tags.includes('Modal')
+    } else if (!tags.includes('Adverb')) {
+      helping = false
+    }
+    if (post.trim() !== '') helping = false
+  }
+
+  return count
 }

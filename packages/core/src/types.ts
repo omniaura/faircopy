@@ -5,16 +5,33 @@ export interface FaircopyConfig {
   ignore?: string[]
   /** Registered adapters, in priority order. */
   adapters?: Adapter[]
-  /** Optional rule packages to load so their rule IDs can be used bare. */
+  /**
+   * Rule packages to load so their rule IDs can be used bare. A path such as
+   * `./copy-rules.mjs` is read from the config's folder.
+   */
   rulesets?: string[]
-  /** Rule severity and options. Key is `<package>/<rule>` or bare `<rule>`. */
+  /**
+   * Rule severity and options. Key is `<package>/<rule>` or bare `<rule>`.
+   * `*` sets every loaded rule and `<package>/*` every rule of a package; a
+   * rule named on its own wins over both.
+   * Every rule takes `allowedPhrases`: nothing inside one of them is reported.
+   */
   rules: Record<string, RuleConfig>
+  /** Different rules for some of the files. A later entry wins. */
+  overrides?: FaircopyOverride[]
   /** Disable .gitignore integration. Default false. */
   noGitignore?: boolean
   /** Maximum concurrent file processing. Defaults to os.cpus().length. */
   concurrency?: number
   /** Output formatter defaults. CLI flags may override the selected format. */
   output?: FaircopyOutputConfig
+}
+
+export interface FaircopyOverride {
+  /** Globs relative to the config file location. A `!` glob takes files out. */
+  files: string[]
+  /** As the top-level `rules`. A bare severity keeps the options already set. */
+  rules: Record<string, RuleConfig>
 }
 
 export type RuleConfig =
@@ -86,10 +103,20 @@ export interface Rule<Opts = unknown> {
   readonly description: string
   /** Options schema — validated at config-load time. */
   readonly optionsSchema?: OptionsSchema<Opts>
-  /** Default options applied when user provides severity only. */
+  /**
+   * What the rule uses for each option that isn't set. Name every option here:
+   * the CLI takes one that isn't listed for a typing mistake, and reads what
+   * kind of value an option takes from its default.
+   */
   readonly defaults?: Opts
   /** Long help string, printed by `faircopy explain <rule-id>`. */
   readonly help?: string
+  /**
+   * Everyday phrases that contain something the rule looks for and are fine,
+   * such as "learn more" for a rule about comparatives. The runner drops a
+   * finding that sits inside a match. Needs the `g` flag.
+   */
+  readonly everyday?: RegExp
   check(input: RuleInput<Opts>): Diagnostic[]
 }
 

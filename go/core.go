@@ -181,7 +181,7 @@ func LintFileWithCoverage(filePath, source string, adapters []Adapter, rules []R
 				}
 				in.Doc = sharedDoc
 			}
-			results := rr.Rule.Check(in)
+			results := withoutAllowed(rr.Rule.Check(in), in, rr.Rule)
 			for _, diag := range results {
 				line := lineAtUTF16Offset(srcUnits, diag.Start)
 				if ignored := ignoredLines[line]; ignored != nil && (ignored["*"] || ignored[diag.RuleID]) {

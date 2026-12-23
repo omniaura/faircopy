@@ -34,7 +34,7 @@ export const noWeakModals: Rule<NoWeakModalsOptions> = {
     const doc = createDoc(text)
     const matches = doc.match('#Modal #Adverb? #Verb')
 
-    for (const occurrence of getMatchOccurrences(text, matches)) {
+    for (const occurrence of getMatchOccurrences(matches)) {
       const words = occurrence.text.trim().split(/\s+/)
       const modal = words[0]?.toLowerCase()
       const verb = words[words.length - 1]?.toLowerCase()

@@ -20,30 +20,43 @@ type matchOccurrence struct {
 	end   int
 }
 
-// getMatchOccurrences mirrors packages/rules-nlp/src/utils.ts getMatchOccurrences.
+// getMatchOccurrences mirrors packages/rules-nlp/src/utils.ts: where each match
+// is and what it says, without the punctuation around it.
 func getMatchOccurrences(v *compromise.View) []matchOccurrence {
 	entries := v.JSONEntries()
 	out := make([]matchOccurrence, 0, len(entries))
 	for _, e := range entries {
-		if e.Length <= 0 {
+		first, last := e.Terms[0], e.Terms[len(e.Terms)-1]
+		end := last.OffsetStart() + last.OffsetLength()
+		if end <= e.Start {
 			continue
 		}
-		out = append(out, matchOccurrence{
-			text:  e.Text,
-			start: e.Start,
-			end:   e.Start + e.Length,
-		})
+		opening := strings.TrimLeftFunc(first.Pre, isJSSpace)
+		closing := strings.TrimRightFunc(last.Post, isJSSpace)
+		text := strings.TrimSuffix(strings.TrimPrefix(e.Text, opening), closing)
+		out = append(out, matchOccurrence{text: strings.TrimFunc(text, isJSSpace), start: e.Start, end: end})
 	}
 	return out
 }
 
+// sentenceEntries mirrors getSentences in utils.ts. compromise counts an offset
+// from the first letter, but its text also has the quote or bracket before it.
+func sentenceEntries(doc *compromise.Doc) []compromise.JSONEntry {
+	entries := doc.All().JSONEntries()
+	for i := range entries {
+		entries[i].Start -= utf16Len(strings.TrimLeftFunc(entries[i].Terms[0].Pre, isJSSpace))
+	}
+	return entries
+}
+
 var (
-	reTrailingNonAlpha      = regexp.MustCompile(`[^a-zA-Z]+$`)
-	reTrailingNonAlphaSpace = regexp.MustCompile(`[^a-zA-Z` + jsSpace + `]+$`)
-	reEndsWithLy            = regexp.MustCompile(`(?i)ly$`)
-	reNounRunBoundary       = regexp.MustCompile("[.!?,:;\\n\u2013\u2014\u2026]")
-	reTrimCountPunct        = regexp.MustCompile(`^[(\[{"'“‘]+|[)\]}"'”’]+$`)
-	reNonWordDash           = regexp.MustCompile(`[^\w-]`)
+	reTrailingNonAlpha = regexp.MustCompile(`[^a-zA-Z]+$`)
+	reEndsWithLy       = regexp.MustCompile(`(?i)ly$`)
+	reNounRunBoundary  = regexp.MustCompile("[.!?,:;\\n\u2013\u2014\u2026\u00b7\u2022|/+&()\\[\\]{}<>\"\u201c\u201d\u2190-\u2193]")
+	rePossessiveNoun   = regexp.MustCompile("['\u2019]s$|s['\u2019]$")
+	reSpaceOrHyphen    = regexp.MustCompile(`[` + jsSpace + `-]+`)
+	reTrimCountPunct   = regexp.MustCompile(`^[(\[{"'“‘]+|[)\]}"'”’]+$`)
+	reNonWordDash      = regexp.MustCompile(`[^\w-]`)
 )
 
 func jsTrimTrailingNonAlpha(s string) string {
@@ -509,7 +522,15 @@ type NoNominalizedPhrasesOptions struct {
 
 var (
 	defaultNominalSuffixes = []string{"tion", "sion", "ment", "ance", "ence", "ity"}
-	defaultNominalAllowed  = []string{"accessibility", "availability", "capacity", "community", "identity", "opportunity", "privacy", "quality", "reliability", "security"}
+	// Things rather than actions, so there is no verb to put back.
+	defaultNominalAllowed = []string{
+		"accessibility", "activity", "apartment", "audience", "availability", "capacity", "city",
+		"collection", "comment", "community", "department", "distance", "document", "element",
+		"entity", "environment", "equation", "experience", "fraction", "function", "identity",
+		"instance", "instrument", "location", "majority", "minority", "moment", "opportunity",
+		"option", "portion", "position", "privacy", "quality", "question", "reliability", "section",
+		"security", "segment", "sentence", "sequence", "university", "version",
+	}
 )
 
 const nominalizedPhrasesHelp = "Nominalized phrases bury the action. Rewrite the phrase with a verb so the sentence says who does what."
@@ -566,7 +587,7 @@ func (noNominalizedPhrasesRule) Check(in RuleInput) []Finding {
 	var out []Finding
 	for _, occ := range getMatchOccurrences(matches) {
 		words := jsSplitSpaces(occ.text)
-		if len(words) == 0 || allowed[jsLower(words[0])] {
+		if len(words) == 0 || allowed[jsLower(words[0])] || allowed[singular(jsLower(words[0]))] {
 			continue
 		}
 		if start, end, ok := in.mapRange(occ.start, occ.end); ok {
@@ -581,6 +602,13 @@ func (noNominalizedPhrasesRule) Check(in RuleInput) []Finding {
 		}
 	}
 	return out
+}
+
+func singular(word string) string {
+	if strings.HasSuffix(word, "ies") {
+		return strings.TrimSuffix(word, "ies") + "y"
+	}
+	return strings.TrimSuffix(word, "s")
 }
 
 // --- 19. no-non-inclusive-language-nlp --------------------------------------
@@ -642,6 +670,31 @@ var possessiveDeterminers = map[string]bool{
 	"my": true, "your": true, "his": true, "her": true, "its": true, "our": true, "their": true,
 }
 
+// standaloneNouns are tagged as nouns too, and none names a thing that could be
+// part of a compound.
+var standaloneNouns = map[string]bool{
+	"anyone": true, "anything": true, "everybody": true, "everyone": true, "everything": true,
+	"here": true, "nobody": true, "none": true, "nothing": true, "now": true, "somebody": true,
+	"someone": true, "something": true, "there": true, "today": true, "tomorrow": true,
+	"tonight": true, "yesterday": true,
+}
+
+func isCountableNoun(text string, tags compromise.Tags) bool {
+	if !tags.Has("Noun") || tags.Has("ProperNoun") || tags.Has("Pronoun") {
+		return false
+	}
+	// "The team's" does the work of "our", and a lone symbol is not a word.
+	if rePossessiveNoun.MatchString(text) || !reHasAlphaAny.MatchString(text) {
+		return false
+	}
+	word := jsLower(text)
+	return !possessiveDeterminers[word] && !standaloneNouns[word]
+}
+
+func normalizeNounPhrase(phrase string) string {
+	return strings.TrimFunc(reSpaceOrHyphen.ReplaceAllString(jsLower(phrase), " "), isJSSpace)
+}
+
 const nounStringsHelp = "Three or more nouns in a row create dense, hard-to-read compounds. Rewrite them with prepositions or verbs."
 
 type noNounStringsRule struct{}
@@ -679,7 +732,7 @@ func (noNounStringsRule) Check(in RuleInput) []Finding {
 	}
 	allowed := map[string]bool{}
 	for _, a := range allowedList {
-		allowed[normalizeSpaceLower(a)] = true
+		allowed[normalizeNounPhrase(a)] = true
 	}
 	doc := in.ensureDoc()
 	doc.ComputeOffsets()
@@ -711,7 +764,7 @@ func (noNounStringsRule) Check(in RuleInput) []Finding {
 			return
 		}
 		phrase := strings.Join(runWords, " ")
-		if allowed[normalizeSpaceLower(phrase)] {
+		if allowed[normalizeNounPhrase(phrase)] {
 			return
 		}
 		if start, end, ok := in.mapRange(runStart, runEnd); ok {
@@ -737,13 +790,18 @@ func (noNounStringsRule) Check(in RuleInput) []Finding {
 			reset()
 		}
 		prevEnd = item.end
-		countable := item.tags.Has("Noun") && !item.tags.Has("ProperNoun") && !item.tags.Has("Pronoun") && !possessiveDeterminers[jsLower(item.text)]
-		if countable {
+		if isCountableNoun(item.text, item.tags) {
 			if len(runWords) == 0 {
 				runStart = item.start
 			}
+			// compromise splits "sign-in" in two, but a reader takes it as one word.
+			hyphenated := len(runWords) > 0 && jt.sliceUnits(runEnd, item.start) == "-"
 			runEnd = item.end
-			runWords = append(runWords, item.text)
+			if hyphenated {
+				runWords[len(runWords)-1] += "-" + item.text
+			} else {
+				runWords = append(runWords, item.text)
+			}
 		} else {
 			flush()
 			reset()
@@ -871,7 +929,7 @@ func (noOverlyComplexSentencesRule) Check(in RuleInput) []Finding {
 
 	doc := in.ensureDoc()
 	var out []Finding
-	for _, sent := range doc.All().JSONEntries() {
+	for _, sent := range sentenceEntries(doc) {
 		st := newJSText(sent.Text)
 		var matched [][2]int
 		coordCount, subCount := 0, 0
@@ -1000,7 +1058,7 @@ func (noOverusedAdverbsRule) Check(in RuleInput) []Finding {
 		allowed[jsLower(a)] = true
 	}
 	var advFilter map[string]bool
-	if filterList != nil {
+	if len(filterList) > 0 {
 		advFilter = map[string]bool{}
 		for _, a := range filterList {
 			advFilter[jsLower(a)] = true
@@ -1091,9 +1149,14 @@ func (noPassiveVoiceNLPRule) Check(in RuleInput) []Finding {
 		aux[jsLower(a)] = true
 	}
 	doc := in.ensureDoc()
+	t := newJSText(in.Text)
 	seen := map[string]bool{}
 	var out []Finding
 	for _, occ := range getMatchOccurrences(doc.Match("(#Copula|#Auxiliary) #PastTense")) {
+		// A hyphen after the participle makes an adjective: "is read-only".
+		if occ.end < t.n && t.sliceUnits(occ.end, occ.end+1) == "-" {
+			continue
+		}
 		words := jsSplitSpaces(occ.text)
 		if len(words) < 2 || !aux[jsLower(words[0])] {
 			continue
@@ -1223,6 +1286,40 @@ type NoStackedAdjectivesOptions struct {
 	AllowedPhrases []string
 }
 
+// adjectiveDeterminers say which one or how many. They don't describe the thing.
+var adjectiveDeterminers = map[string]bool{
+	"additional": true, "few": true, "first": true, "last": true, "many": true, "more": true,
+	"most": true, "next": true, "only": true, "other": true, "own": true, "previous": true,
+	"same": true, "second": true, "several": true, "such": true, "third": true,
+}
+
+// adjectivePrepositions are tagged as adjectives, and the words on each side of
+// one belong to different phrases.
+var adjectivePrepositions = map[string]bool{
+	"above": true, "against": true, "below": true, "inside": true, "like": true, "near": true,
+	"outside": true, "over": true, "under": true, "worth": true,
+}
+
+// isStacked reports whether two or more words describe the noun.
+// "User-friendly" is one word.
+func isStacked(phrase string) bool {
+	if strings.ContainsAny(phrase, "·•|/+&()[]{}<>\"“”–—:;.!?") {
+		return false
+	}
+	words := jsSplitSpaces(jsLower(phrase))
+	count := 0
+	for _, word := range words[:max(len(words)-1, 0)] {
+		word = strings.TrimSuffix(word, ",")
+		if adjectivePrepositions[word] {
+			return false
+		}
+		if !adjectiveDeterminers[word] {
+			count++
+		}
+	}
+	return count >= 2
+}
+
 const stackedAdjectivesHelp = "Stacked adjectives make copy feel generic. Keep the one descriptor that earns its place or replace the phrase with concrete evidence."
 
 type noStackedAdjectivesRule struct{}
@@ -1254,7 +1351,7 @@ func (noStackedAdjectivesRule) Check(in RuleInput) []Finding {
 	doc := in.ensureDoc()
 	var out []Finding
 	for _, occ := range getMatchOccurrences(doc.Match("#Adjective #Adjective+ #Noun")) {
-		if allowed[jsLower(occ.text)] {
+		if allowed[jsLower(occ.text)] || !isStacked(occ.text) {
 			continue
 		}
 		if start, end, ok := in.mapRange(occ.start, occ.end); ok {
@@ -1295,6 +1392,18 @@ func (noVagueComparativesRule) Description() string {
 	return "Flag comparative claims that omit a clear baseline"
 }
 func (noVagueComparativesRule) Help() string { return vagueComparativesHelp }
+
+// countsMore reports a passage that opens with a lower-case "more", which
+// continues a number the adapter could not read, such as `{count} more`.
+func countsMore(t *jsText, start, end int) bool {
+	word := t.sliceUnits(start, end)
+	if !strings.HasPrefix(word, "more") && !strings.HasPrefix(word, "less") {
+		return false
+	}
+	return (len(word) == 4 || !isWordByte(word[4])) &&
+		strings.TrimFunc(t.sliceUnits(0, start), isJSSpace) == ""
+}
+
 func (noVagueComparativesRule) Check(in RuleInput) []Finding {
 	compList := defaultComparatives
 	requireThan := true
@@ -1341,10 +1450,15 @@ func (noVagueComparativesRule) Check(in RuleInput) []Finding {
 		"(more|less) #Adverb",
 		"(" + strings.Join(explicit, "|") + ")",
 	}
+	// One word on its own, such as a "More" button, makes no claim.
+	if len(jsSplitSpaces(in.Text)) < 2 {
+		return nil
+	}
 	doc := in.ensureDoc()
+	jt := newJSText(in.Text)
 	var seen [][2]int
 	var out []Finding
-	for _, sent := range doc.All().JSONEntries() {
+	for _, sent := range sentenceEntries(doc) {
 		if sent.Length <= 0 {
 			continue
 		}
@@ -1362,9 +1476,8 @@ func (noVagueComparativesRule) Check(in RuleInput) []Finding {
 				if !matchedComp {
 					continue
 				}
-				trail := utf16Len(reTrailingNonAlphaSpace.FindString(occ.text))
 				occStart := sent.Start + occ.start
-				occEnd := sent.Start + occ.end - trail
+				occEnd := sent.Start + occ.end
 				overlap := false
 				for _, r := range seen {
 					if rangesOverlap(r, occStart, occEnd) {
@@ -1376,15 +1489,14 @@ func (noVagueComparativesRule) Check(in RuleInput) []Finding {
 					continue
 				}
 				seen = append(seen, [2]int{occStart, occEnd})
-				if hasThan {
+				if hasThan || countsMore(jt, occStart, occEnd) {
 					continue
 				}
 				if start, end, ok := in.mapRange(occStart, occEnd); ok {
-					cleaned := reTrailingNonAlphaSpace.ReplaceAllString(strings.TrimFunc(occ.text, isJSSpace), "")
 					out = append(out, Finding{
 						RuleID:   "no-vague-comparatives",
 						Severity: "warn",
-						Message:  fmt.Sprintf(`comparative "%s" needs a baseline — add "than" or a concrete comparison`, cleaned),
+						Message:  fmt.Sprintf(`comparative "%s" needs a baseline — add "than" or a concrete comparison`, occ.text),
 						Help:     vagueComparativesHelp,
 						Start:    start,
 						End:      end,
@@ -1622,15 +1734,25 @@ func (sentenceComplexityRule) Check(in RuleInput) []Finding {
 	}
 	doc := in.ensureDoc()
 	var out []Finding
-	for _, sent := range doc.All().JSONEntries() {
+	for _, sent := range sentenceEntries(doc) {
 		wordCount, clauseCount := 0, 0
+		// A helper and the verb it helps ("may have been removed") are one clause.
+		helping := false
 		for _, term := range sent.Terms {
 			if !reHasAlphaAny.MatchString(term.Text) {
 				continue
 			}
 			wordCount++
 			if term.Tags.Has("Verb") && !term.Tags.Has("Gerund") && !term.Tags.Has("Infinitive") && !term.Tags.Has("Particle") {
-				clauseCount++
+				if !helping {
+					clauseCount++
+				}
+				helping = term.Tags.Has("Auxiliary") || term.Tags.Has("Copula") || term.Tags.Has("Modal")
+			} else if !term.Tags.Has("Adverb") {
+				helping = false
+			}
+			if strings.TrimFunc(term.Post, isJSSpace) != "" {
+				helping = false
 			}
 		}
 		if wordCount <= maxWords && clauseCount <= maxClauses {

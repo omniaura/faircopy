@@ -112,20 +112,80 @@ var defaultPassiveParticiples = []string{
 const passiveDefaultHelp = "Passive voice often hides the actor and adds drag. " +
 	"Prefer naming who did the action unless the actor genuinely does not matter."
 
-func buildDefaultPassiveRegexp(aux, parts []string) *regexp.Regexp {
-	ea := make([]string, len(aux))
-	for i, a := range aux {
-		ea[i] = escapeRegexLiteral(a)
-	}
-	ep := make([]string, len(parts))
-	for i, p := range parts {
-		ep[i] = escapeRegexLiteral(p)
-	}
-	pat := `\b(` + strings.Join(ea, "|") + `)` + sp + `+([A-Za-z0-9_]+` + sp + `+){0,3}(` + strings.Join(ep, "|") + `)\b`
-	return regexp.MustCompile(foldASCII(pat))
+// phraseStarters between a verb and a participle say the two don't belong
+// together, as in "is a team based in Oslo" and "are in the shared folder".
+var phraseStarters = map[string]bool{
+	"a": true, "an": true, "the": true, "this": true, "that": true, "these": true, "those": true, "my": true, "your": true, "his": true, "her": true, "its": true, "our": true, "their": true,
+	"about": true, "as": true, "at": true, "by": true, "for": true, "from": true, "in": true, "into": true, "of": true, "on": true, "over": true, "to": true, "under": true, "with": true,
+	"and": true, "but": true, "if": true, "or": true, "so": true, "than": true, "because": true, "while": true,
+	"how": true, "what": true, "when": true, "where": true, "which": true, "who": true, "whose": true, "why": true,
 }
 
-var defaultPassiveRE = buildDefaultPassiveRegexp(defaultPassiveAuxiliaries, defaultPassiveParticiples)
+// passiveMatcher finds an auxiliary, up to three words and a participle. Go's
+// regexps have no lookahead, so it reads the words between by hand.
+type passiveMatcher struct {
+	auxiliary  *regexp.Regexp
+	participle *regexp.Regexp // anchored to the start
+}
+
+var passiveGapWord = regexp.MustCompile(`^(\w+)` + sp + `+`)
+
+func newPassiveMatcher(auxiliaries, participles []string) passiveMatcher {
+	alternatives := func(words []string) string {
+		escaped := make([]string, len(words))
+		for i, w := range words {
+			escaped[i] = escapeRegexLiteral(w)
+		}
+		return strings.Join(escaped, "|")
+	}
+	return passiveMatcher{
+		auxiliary:  regexp.MustCompile(foldASCII(`\b(?:` + alternatives(auxiliaries) + `)` + sp + `+`)),
+		participle: regexp.MustCompile(foldASCII(`^(?:` + alternatives(participles) + `)\b`)),
+	}
+}
+
+// end returns where the participle that follows an auxiliary ends, or -1. It
+// prefers the furthest one within reach.
+func (m passiveMatcher) end(text string) int {
+	starts := []int{0}
+	for len(starts) <= 3 {
+		at := starts[len(starts)-1]
+		word := passiveGapWord.FindStringSubmatchIndex(text[at:])
+		if word == nil || phraseStarters[jsLower(text[at:at+word[3]])] {
+			break
+		}
+		starts = append(starts, at+word[1])
+	}
+	for i := len(starts) - 1; i >= 0; i-- {
+		loc := m.participle.FindStringIndex(text[starts[i]:])
+		if loc == nil {
+			continue
+		}
+		// A hyphen after the participle makes an adjective: "is read-only".
+		if end := starts[i] + loc[1]; end == len(text) || text[end] != '-' {
+			return end
+		}
+	}
+	return -1
+}
+
+// findAll returns the UTF-16 range of each passive construction.
+func (m passiveMatcher) findAll(t *jsText) [][2]int {
+	var out [][2]int
+	done := 0
+	for _, aux := range m.auxiliary.FindAllStringIndex(t.units, -1) {
+		if aux[0] < done {
+			continue
+		}
+		if end := m.end(t.units[aux[1]:]); end >= 0 {
+			done = aux[1] + end
+			out = append(out, [2]int{t.unitOfUnitsByte(aux[0]), t.unitOfUnitsByte(done)})
+		}
+	}
+	return out
+}
+
+var defaultPassiveMatcher = newPassiveMatcher(defaultPassiveAuxiliaries, defaultPassiveParticiples)
 
 type noPassiveVoiceDefaultRule struct{}
 
@@ -175,9 +235,9 @@ func (noPassiveVoiceDefaultRule) Check(in RuleInput) []Finding {
 			allowed = al
 		}
 	}
-	re := defaultPassiveRE
+	matcher := defaultPassiveMatcher
 	if custom {
-		re = buildDefaultPassiveRegexp(aux, parts)
+		matcher = newPassiveMatcher(aux, parts)
 	}
 	lowerAllowed := make([]string, len(allowed))
 	for i, p := range allowed {
@@ -185,7 +245,7 @@ func (noPassiveVoiceDefaultRule) Check(in RuleInput) []Finding {
 	}
 	t := newJSText(in.Text)
 	var out []Finding
-	for _, m := range execAll(t, re) {
+	for _, m := range matcher.findAll(t) {
 		matched := t.sliceUnits(m[0], m[1])
 		lm := jsLower(matched)
 		skip := false

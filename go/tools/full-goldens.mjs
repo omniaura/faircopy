@@ -125,6 +125,36 @@ for (const c of customRuleCases) {
   out.push(JSON.stringify({ kind: 'rule', ...c, diagnostics: diags.map(serializeDiag) }))
 }
 
+// 3b. Each rule through the runner, which leaves out everyday and allowed phrases
+const passages = [
+  'Back to the top. Pin it to top. A top 10 list, a top-left corner, best practices, our best tool, a leading zero and the top\u00a0of the page.',
+  'How many are there? Too many. Some items and multiple-choice questions. It costs as\nmany dollars.',
+  'Kind of finding. What kind of note? It is kind of slow, rather than fast. I\u2019d rather wait. Pretty-printed, pretty good, rather big.',
+  'It failed just now. Do it just once, just in case. Just try it. It is not just fast.',
+  'Learn more. Show 3 more rows, 10 or more, more or less. It is faster and more useful. More details here, one more time. Lower-case it.',
+  'more rows not shown', 'More', 'More power', '  less noise ahead', '\u2014', '--', ' \u2014 ', 'n/a \u2014 none',
+  'It is read-only here. The files are in the shared folder. This is a team based in Oslo. It is as you left it. It was then quickly removed and is set-up. It is to be approved by the end.',
+  'Everyone\u2019s review loops \u00b7 cost nothing today. The team\u2019s data pipeline config. Coding agents (none) here. The sign-in page. Customer sign-in page data store.',
+  'A user-friendly app. The next big release. Checked against past jobs. A fast, simple, light tool. An open-source, self-hosted, fast app.',
+  'It may have been removed and can\u2019t be undone. It has been read, was sent, is gone, and was then quickly lost. "What we knew is what we said and did and saw."',
+  'The sections of this page and the cities of the north. The creation of value. Questions of taste. (The deletion of data.)',
+  '\u201cIt gets better.\u201d (Better) times \u00b7 worse ones. It\'s been removed. \ud83d\ude00 \u201cFaster!\u201d',
+]
+const plain = { name: 'plain', extensions: ['.txt'], extract: async (_path, source) => [{ text: source, sourceMap: identityMap(source) }] }
+const passageCase = async (set, id, text, options) => {
+  const rule = (set === 'default' ? defaultRules : nlpRules).get(id)
+  const { diagnostics } = await lintFileWithCoverage('test.txt', text, [plain], [{ rule, severity: 'warn', options }])
+  out.push(JSON.stringify({ kind: 'passage', set, id, text, options, diagnostics: diagnostics.map(serializeDiag) }))
+}
+for (const [set, rules] of [['default', defaultRules], ['nlp', nlpRules]]) {
+  for (const id of rules.keys()) {
+    for (const text of passages) await passageCase(set, id, text, {})
+  }
+}
+await passageCase('nlp', 'no-hedge-words', 'Rather than wait, go. Quite.', { hedges: ['rather than', 'quite'] })
+await passageCase('nlp', 'no-superlative-claims', 'Our Best\n in class tool is the best.', { allowedPhrases: ['best in  class', ' '] })
+await passageCase('default', 'no-cliches', 'A seamless (truly seamless) flow.', { allowedPhrases: ['(truly seamless)'] })
+
 // 4. All 7 adapters
 const adapterCases = [
   {
@@ -179,6 +209,28 @@ const adapterCases = [
   {
     adapter: 'solid', filePath: 'Panel.tsx', options: {},
     source: `export function Panel(props: { ok: boolean }) {\n  return (\n    <Show when={props.ok} description="ignored control flow prop">\n      <div title="Workspace settings">\n        <p>Welcome back to Ditto.</p>\n        <span>{'Truly local lint'}</span>\n      </div>\n    </Show>\n  )\n}\n`,
+  },
+  {
+    adapter: 'react', filePath: 'Nested.tsx', options: {},
+    source: `export const Page = ({ ok, items, name }) => (\n  <main>\n    {ok && <p>Don't stop. Really?</p>} <p>It's {name || "unnamed"}.</p>\n    {ok ? <p>One: yes.</p> : <p>The other? No.</p>}\n    {\n      // Nothing's here: a comment.\n      items.map((item) => <li key={item.id}>Every row. {item.on && <b>Nested {"deeper"}</b>}</li>)}\n    <Card title={ok ? "Save it" : \`Nothing's saved\`} footer={<p title='In "a" prop'>In a prop.</p>}>In the card.</Card>\n    <button aria-label={(name ?? "Unnamed")}>{ok ? 'Save' : name ? "Saving" : \`Hi \${name}\`}</button>\n    {"it's".split(/['"{]/).length > 1 && "Shown"}{name === "x" && <Icon name="code" />}{t("a.key")}{items.map(i => i ? "a" : "b")}\n    <div data-faircopy-ignore title={ok ? "A" : "B"}>{ok && <p>Ignored.</p>}</div><code>{ok ? <b>x</b> : "code"}</code>\n  </main>\n)\n`,
+  },
+  {
+    adapter: 'react', filePath: 'Entities.tsx', options: {},
+    source: String.raw`export const Page = () => <p title="Q&amp;A,
+over lines">Don&rsquo;t &amp;amp; &nope; &#128512; &#x41; 😀 really{'It\'s \u{1F600} \x41 \u00e9 really'}{ok ? "a\
+b really" : null}</p>`,
+  },
+  {
+    adapter: 'react', filePath: 'Comments.tsx', options: {},
+    source: `export const Page = () => <div>{ok ? load("a // b") : // it's a note\n  <p>After a note.</p>}{ok && // "one"\n  <p>After another.</p>}{ok ? "http://x" :\n  <p>After a link.</p>}{/^https?:\\/\\//.test(u) ? <p>After a pattern.</p> : null}{ok /* a // b */ && <p>After a block.</p>}{ok /* a\n // b */ && <p>After two lines.</p>}{ok && /* "c" */ // d\n  <p>After both.</p>}</div>`,
+  },
+  {
+    adapter: 'react', filePath: 'Options.tsx', options: { lintExpressionStrings: false, lintProseProps: { props: ['hint'] }, skipTags: ['quote'] },
+    source: `export const Page = () => <p title="Prop" hint={ok ? "Mine" : null}>{ok ? "String" : <b>Element</b>}<quote>{ok && <p>Skipped.</p>}</quote></p>`,
+  },
+  {
+    adapter: 'solid', filePath: 'Fallback.tsx', options: {},
+    source: `export const Panel = (props) => (\n  <Show when={props.ok ? "really" : "actually"} title="truly" fallback={<p>Nothing here yet.</p>}>\n    <For each={props.items}>{(item) => <li title="A row">Every row.</li>}</For>\n  </Show>\n)\n`,
   },
   {
     adapter: 'astro', filePath: 'bad-copy.astro', options: {},

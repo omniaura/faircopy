@@ -4,12 +4,11 @@ import {
   loadConfig,
   resolveFiles,
   lintFile,
-  parseSeverity,
   ConfigError,
 } from '@faircopy/core'
-import type { Diagnostic, ResolvedRule } from '@faircopy/core'
+import type { Diagnostic } from '@faircopy/core'
 import { formatPretty } from '../reporters/pretty.js'
-import { loadRuleRegistries, resolveRuleInRegistries } from '../rule-loader.js'
+import { loadProject } from '../project.js'
 
 interface StopHookInput {
   session_id?: string
@@ -44,8 +43,9 @@ export async function runHookStop(): Promise<void> {
 
   // Load config
   let config: Awaited<ReturnType<typeof loadConfig>>['config']
+  let configPath: string
   try {
-    config = (await loadConfig(cwd)).config
+    ({ config, configPath } = await loadConfig(cwd))
   } catch (err) {
     if (err instanceof ConfigError) {
       // No faircopy config in this project — nothing to lint
@@ -59,36 +59,16 @@ export async function runHookStop(): Promise<void> {
     ? await extractModifiedFiles(payload.transcript_path)
     : []
 
-  let filePaths: string[]
-  if (modifiedFiles.length > 0) {
-    // Filter to files that faircopy is configured to handle
-    const configuredExts = (config.adapters ?? []).flatMap(a => a.extensions)
-    filePaths = modifiedFiles.filter(f =>
-      configuredExts.includes(path.extname(f)) &&
-      matchesGlobs(f, config.files, cwd)
-    )
-  } else {
-    filePaths = await resolveFiles(config, cwd)
-  }
+  // The config decides which files count, whichever ones the turn touched.
+  const configured = await resolveFiles(config, path.dirname(configPath))
+  const modified = new Set(modifiedFiles.map(file => path.resolve(cwd, file)))
+  const filePaths = modified.size > 0 ? configured.filter(file => modified.has(file)) : configured
 
   if (filePaths.length === 0) {
     process.exit(0)
   }
 
-  // Load rules
-  const registries = await loadRuleRegistries(Object.keys(config.rules), config.rulesets)
-
-  const resolvedRules: ResolvedRule[] = []
-  for (const [ruleId, ruleConfig] of Object.entries(config.rules)) {
-    const { severity, options } = parseSeverity(ruleConfig)
-    if (severity === 'off') continue
-    const result = resolveRuleInRegistries(ruleId, registries)
-    if (result.status === 'found') resolvedRules.push({ rule: result.rule, severity, options })
-  }
-
-  if (resolvedRules.length === 0) {
-    process.exit(0)
-  }
+  const project = await loadProject(config, configPath)
 
   // Lint
   const adapters = config.adapters ?? []
@@ -102,7 +82,7 @@ export async function runHookStop(): Promise<void> {
     } catch {
       continue
     }
-    const diagnostics = await lintFile(filePath, source, adapters, resolvedRules)
+    const diagnostics = await lintFile(filePath, source, adapters, project.rulesFor(filePath))
     const errors = diagnostics.filter(d => d.severity === 'error')
     if (errors.length > 0) {
       results.push({ filePath, diagnostics: errors, source })
@@ -178,15 +158,4 @@ function getContentItems(entry: Record<string, unknown>): unknown[] {
     if (Array.isArray(nested)) return nested
   }
   return []
-}
-
-function matchesGlobs(filePath: string, globs: string[], cwd: string): boolean {
-  // Simple extension-based check; full glob matching is handled by resolveFiles
-  // Here we just verify the file is under cwd and not obviously excluded
-  try {
-    const rel = path.relative(cwd, filePath)
-    return !rel.startsWith('..') && !rel.startsWith('node_modules')
-  } catch {
-    return false
-  }
 }

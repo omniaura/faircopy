@@ -7,17 +7,14 @@ export interface NoNominalizedPhrasesOptions {
 }
 
 const DEFAULT_SUFFIXES = ['tion', 'sion', 'ment', 'ance', 'ence', 'ity']
+// Things rather than actions, so there is no verb to put back.
 const DEFAULT_ALLOWED_WORDS = [
-  'accessibility',
-  'availability',
-  'capacity',
-  'community',
-  'identity',
-  'opportunity',
-  'privacy',
-  'quality',
-  'reliability',
-  'security',
+  'accessibility', 'activity', 'apartment', 'audience', 'availability', 'capacity', 'city',
+  'collection', 'comment', 'community', 'department', 'distance', 'document', 'element', 'entity',
+  'environment', 'equation', 'experience', 'fraction', 'function', 'identity', 'instance',
+  'instrument', 'location', 'majority', 'minority', 'moment', 'opportunity', 'option', 'portion',
+  'position', 'privacy', 'quality', 'question', 'reliability', 'section', 'security', 'segment',
+  'sentence', 'sequence', 'university', 'version',
 ]
 
 export const noNominalizedPhrases: Rule<NoNominalizedPhrasesOptions> = {
@@ -36,9 +33,9 @@ export const noNominalizedPhrases: Rule<NoNominalizedPhrasesOptions> = {
     const doc = createDoc(text)
     const matches = doc.match(`/[a-z]+(${suffixPattern})/ of .`)
 
-    for (const occurrence of getMatchOccurrences(text, matches)) {
-      const nominalization = occurrence.text.trim().split(/\s+/)[0]?.toLowerCase()
-      if (!nominalization || allowedWords.has(nominalization)) continue
+    for (const occurrence of getMatchOccurrences(matches)) {
+      const nominalization = occurrence.text.split(/\s+/)[0]?.toLowerCase()
+      if (!nominalization || allowedWords.has(nominalization) || allowedWords.has(singular(nominalization))) continue
 
       const range = getOccurrenceRange(sourceMap, occurrence)
       if (!range) continue
@@ -54,6 +51,10 @@ export const noNominalizedPhrases: Rule<NoNominalizedPhrasesOptions> = {
 
     return diagnostics
   },
+}
+
+function singular(word: string): string {
+  return word.replace(/ies$/, 'y').replace(/s$/, '')
 }
 
 function escapeRegex(value: string): string {

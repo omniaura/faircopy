@@ -1,5 +1,6 @@
 import pc from 'picocolors'
-import type { Diagnostic } from '@faircopy/core'
+import { createLineIndex } from '@faircopy/core'
+import type { Diagnostic, LineIndex } from '@faircopy/core'
 import type { FileResult } from '../commands/lint.js'
 
 export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs: number): string {
@@ -11,10 +12,12 @@ export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs:
   for (const { filePath, diagnostics, source } of results) {
     if (diagnostics.length === 0) continue
     filesWithIssues++
+    const lineIndex = createLineIndex(source)
+    const sourceLines = source.split('\n')
     for (const diag of diagnostics) {
       if (diag.severity === 'error') errorCount++
       else if (diag.severity === 'warn') warnCount++
-      lines.push(...renderDiagnostic(diag, filePath, source))
+      lines.push(...renderDiagnostic(diag, filePath, sourceLines, lineIndex))
     }
   }
 
@@ -22,42 +25,37 @@ export function formatPretty(results: Omit<FileResult, 'coverage'>[], elapsedMs:
   return lines.join('\n')
 }
 
-function renderDiagnostic(diag: Diagnostic, filePath: string, source: string): string[] {
+function renderDiagnostic(diag: Diagnostic, filePath: string, sourceLines: string[], lineIndex: LineIndex): string[] {
   const lines: string[] = []
-  const { line, col } = offsetToLineCol(source, diag.range.start)
-  const { col: endCol } = offsetToLineCol(source, diag.range.end)
-  const sourceLine = source.split('\n')[line - 1] ?? ''
+  const { line, col } = lineIndex.at(diag.range.start)
+  const end = lineIndex.at(diag.range.end)
+  const sourceLine = sourceLines[line - 1] ?? ''
 
   const color = diag.severity === 'error' ? pc.red : pc.yellow
   const label = diag.severity === 'error' ? 'error' : 'warn'
+  const lineNumber = String(line).padStart(2)
+  const gutter = ' '.repeat(lineNumber.length)
 
   lines.push(`${color(`${label}[${diag.ruleId}]`)}: ${pc.bold(diag.message)}`)
-  lines.push(`  ${pc.cyan('┌─')} ${pc.dim(filePath)}:${line}:${col}`)
-  lines.push(`  ${pc.cyan('│')}`)
+  lines.push(`${gutter} ${pc.cyan('┌─')} ${pc.dim(filePath)}:${line}:${col}`)
+  lines.push(`${gutter} ${pc.cyan('│')}`)
+  lines.push(`${lineNumber} ${pc.cyan('│')}   ${sourceLine}`)
 
-  const lineNum = String(line).padStart(3)
-  lines.push(`${lineNum} ${pc.cyan('│')}   ${sourceLine}`)
-
-  const caretStart = col - 1
-  const caretLen = Math.max(1, endCol - col)
-  lines.push(`  ${pc.cyan('│')}   ${' '.repeat(caretStart + 6)}${color('^'.repeat(caretLen))}`)
-  lines.push(`  ${pc.cyan('│')}`)
+  // Keep the line's tabs, so the marks sit under the text at any tab width.
+  const indent = sourceLine.slice(0, col - 1).replace(/[^\t]/g, ' ')
+  const lastCol = end.line === line ? end.col : sourceLine.length + 1
+  lines.push(`${gutter} ${pc.cyan('│')}   ${indent}${color('^'.repeat(Math.max(1, lastCol - col)))}`)
+  lines.push(`${gutter} ${pc.cyan('│')}`)
 
   if (diag.help) {
-    lines.push(`  ${pc.cyan('=')} ${pc.dim('help:')} ${diag.help}`)
+    lines.push(`${gutter} ${pc.cyan('=')} ${pc.dim('help:')} ${diag.help}`)
   }
   if (diag.suggest) {
-    lines.push(`  ${pc.cyan('=')} ${pc.dim('suggestion:')} ${diag.suggest.description}`)
+    lines.push(`${gutter} ${pc.cyan('=')} ${pc.dim('suggestion:')} ${diag.suggest.description}`)
   }
   lines.push('')
 
   return lines
-}
-
-function offsetToLineCol(source: string, offset: number): { line: number; col: number } {
-  const before = source.slice(0, offset)
-  const linesBefore = before.split('\n')
-  return { line: linesBefore.length, col: (linesBefore.at(-1) ?? '').length + 1 }
 }
 
 function renderFooter(errors: number, warns: number, files: number, ms: number): string {

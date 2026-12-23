@@ -29,6 +29,42 @@ export default defineConfig({
 })
 ```
 
-`rulesets` loads optional rule packages so their rule IDs can be used without repeating the package name. If multiple loaded packages expose the same bare rule name, use the package-qualified ID for that rule.
+### Rules
+
+A key in `rules` is one of:
+
+| Key | Sets |
+|---|---|
+| `no-jargon` | That rule, in every loaded ruleset that has it |
+| `@faircopy/rules-nlp/no-jargon` | That rule in one ruleset |
+| `@faircopy/rules-nlp/*` | Every rule in one ruleset |
+| `*` | Every rule in every loaded ruleset |
+
+The more exact key wins, whatever the order: `{ '*': 'warn', 'no-cliches': 'off' }`
+turns on everything but clichés.
+
+### Rulesets
+
+`rulesets` loads more rules. Each entry is a package name, or a path to a file
+of your own that exports `ruleRegistry`, a `Map` of rules by ID. A path is
+relative to the config file.
+
+```ts
+rulesets: ['@faircopy/rules-nlp', './copy-rules.ts'],
+```
+
+### Different rules for some files
+
+```ts
+rules: { '*': 'warn' },
+overrides: [
+  { files: ['docs'], rules: { 'no-passive-voice': 'off' } },
+  { files: ['src/pages/legal/**'], rules: { '*': 'off', 'no-em-dash': 'error' } },
+],
+```
+
+`files` takes a folder or globs relative to the config file, and `!` leaves
+files out. Later overrides win. A severity on its own keeps the options that
+the rule already had.
 
 All public types from `@faircopy/core` are re-exported from this package.

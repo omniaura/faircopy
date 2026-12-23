@@ -1,4 +1,6 @@
 import path from 'node:path'
+import { withoutAllowed } from './allowed.js'
+import { createLineIndex } from './lines.js'
 import type { Adapter, Diagnostic, Rule, RuleConfig, Severity } from './types.js'
 
 export interface ResolvedRule {
@@ -55,21 +57,24 @@ export async function lintFileWithCoverage(
     characters: extractions.reduce((total, segment) => total + segment.text.length, 0),
   }
   const ignoredLines = collectIgnoredLines(source)
+  const lines = createLineIndex(source)
   const diagnostics: Diagnostic[] = []
 
   for (const extraction of extractions) {
     const found: Found[] = []
     for (const [ruleIndex, { rule, severity, options }] of rules.entries()) {
       if (severity === 'off') continue
-      const results = rule.check({
+      const findings = rule.check({
         text: extraction.text,
         sourceMap: extraction.sourceMap,
         filePath,
         options,
         meta: extraction.meta,
       })
+      const results = withoutAllowed(
+        findings, extraction.text, extraction.sourceMap, rule.everyday, options['allowedPhrases'])
       for (const diag of results) {
-        const line = lineAtOffset(source, diag.range.start)
+        const line = lines.at(diag.range.start).line
         const ignoredRules = ignoredLines.get(line)
         if (ignoredRules?.has('*') || ignoredRules?.has(diag.ruleId)) continue
         addOnce(found, { ruleIndex, diagnostic: { ...diag, severity } })
@@ -130,12 +135,4 @@ function collectIgnoredLines(source: string): Map<number, Set<string>> {
   })
 
   return ignored
-}
-
-function lineAtOffset(source: string, offset: number): number {
-  let line = 1
-  for (let index = 0; index < offset; index++) {
-    if (source[index] === '\n') line++
-  }
-  return line
 }

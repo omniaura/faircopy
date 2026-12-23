@@ -16,6 +16,10 @@ export const noEmDash: Rule<NoEmDashOptions> = {
     'If the clauses genuinely belong together and a comma reads worse, write shorter sentences.',
 
   check({ text, sourceMap, options }: RuleInput<NoEmDashOptions>): Diagnostic[] {
+    // A dash that is the whole passage stands for an empty value, as in a table
+    // cell. One with spaces around it joins the text on each side.
+    if (/^(?:—|–|--+)$/.test(text)) return []
+
     const diagnostics: Diagnostic[] = []
     const opts = { ...noEmDash.defaults, ...options }
 

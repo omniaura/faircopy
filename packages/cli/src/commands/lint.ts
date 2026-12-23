@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { appendFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import {
@@ -6,20 +6,19 @@ import {
   loadConfigFile,
   resolveFiles,
   lintFileWithCoverage,
-  parseSeverity,
   ConfigError,
-  formatAgentCompact,
-  offsetToLineCol,
 } from '@faircopy/core'
-import type { Diagnostic, FileCoverage, ResolvedRule } from '@faircopy/core'
-import { formatPretty } from '../reporters/pretty.js'
-import { loadRuleRegistries, resolveRuleInRegistries } from '../rule-loader.js'
+import type { Diagnostic, FileCoverage } from '@faircopy/core'
+import { formatGithubSummary, githubBlobUrl } from '../reporters/github.js'
+import { FORMATS, formatResults, inReadingOrder, isFormat } from '../reporters/index.js'
+import { loadProject } from '../project.js'
+import { version } from '../version.js'
 
 export interface LintOptions {
   config?: string
   format?: string
   quiet?: boolean
-  maxWarnings?: string
+  maxWarnings?: string | number
   color?: boolean
 }
 
@@ -33,6 +32,19 @@ export interface FileResult {
 export async function runLint(files: string[], options: LintOptions): Promise<void> {
   const cwd = process.cwd()
   const start = performance.now()
+
+  const format = options.format ?? 'pretty'
+  if (!isFormat(format)) {
+    process.stderr.write(`error: unknown format "${format}"; use one of ${FORMATS.join(', ')}\n`)
+    process.exit(2)
+    return
+  }
+  const maxWarnings = options.maxWarnings === undefined ? Infinity : Number(options.maxWarnings)
+  if (Number.isNaN(maxWarnings)) {
+    process.stderr.write(`error: --max-warnings needs a number, not "${options.maxWarnings}"\n`)
+    process.exit(2)
+    return
+  }
 
   let config: Awaited<ReturnType<typeof loadConfig>>['config']
   let configPath: string
@@ -51,25 +63,8 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
     ? [...new Set(files.map(f => path.resolve(cwd, f)))]
     : await resolveFiles(config, path.dirname(configPath))
 
-  const registries = await loadRuleRegistries(Object.keys(config.rules), config.rulesets)
-
-  const resolvedRules: ResolvedRule[] = []
-  for (const [ruleId, ruleConfig] of Object.entries(config.rules)) {
-    const { severity, options: ruleOptions } = parseSeverity(ruleConfig)
-    if (severity === 'off') continue
-    const result = resolveRuleInRegistries(ruleId, registries)
-    if (result.status === 'not-found') {
-      process.stderr.write(`warn: unknown rule "${ruleId}" — skipped\n`)
-      continue
-    }
-    if (result.status === 'ambiguous') {
-      process.stderr.write(
-        `warn: ambiguous rule "${ruleId}" found in ${result.packageNames.join(', ')} — use a package-qualified rule ID\n`
-      )
-      continue
-    }
-    resolvedRules.push({ rule: result.rule, severity, options: ruleOptions })
-  }
+  const project = await loadProject(config, configPath)
+  for (const problem of project.problems) process.stderr.write(`warn: ${problem}\n`)
 
   const adapters = config.adapters ?? []
   const results: FileResult[] = []
@@ -77,7 +72,7 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
 
   for (const filePath of filePaths) {
     const source = await readFile(filePath, 'utf-8')
-    const linted = await lintFileWithCoverage(filePath, source, adapters, resolvedRules)
+    const linted = await lintFileWithCoverage(filePath, source, adapters, project.rulesFor(filePath))
     let diagnostics = linted.diagnostics
     if (!linted.coverage.adapter) {
       unsupported++
@@ -97,37 +92,28 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
   const empty = results.length - unsupported - inspected
   // stderr keeps JSON diagnostics backwards compatible and compact/GitHub stdout
   // consumable. Every format, including --quiet, carries the same coverage proof.
-  process.stderr.write(`faircopy coverage: matched=${filePaths.length} inspected=${inspected} segments=${segments} characters=${characters} unsupported=${unsupported} empty=${empty} rules=${resolvedRules.length}\n`)
+  process.stderr.write(`faircopy coverage: matched=${filePaths.length} inspected=${inspected} segments=${segments} characters=${characters} unsupported=${unsupported} empty=${empty} rules=${project.activeRules.length}\n`)
   if (unsupported > 0 || inspected === 0) {
     if (inspected === 0) process.stderr.write('error: no prose inspected; check files, ignores, and registered adapters\n')
     process.exit(2)
     return
   }
 
-  const elapsed = Math.round(performance.now() - start)
-  const fmt = options.format ?? 'pretty'
-
-  if (fmt === 'json') {
-    process.stdout.write(JSON.stringify(results.flatMap(r => r.diagnostics), null, 2) + '\n')
-  } else if (fmt === 'github') {
-    for (const { filePath, diagnostics, source } of results) {
-      for (const d of diagnostics) {
-        const { line, col } = offsetToLineCol(source, d.range.start)
-        const level = d.severity === 'error' ? 'error' : 'warning'
-        process.stdout.write(`::${level} file=${filePath},line=${line},col=${col}::${d.message}\n`)
-      }
-    }
-  } else if (fmt === 'compact') {
-    for (const { filePath, diagnostics, source } of results) {
-      for (const d of diagnostics) {
-        const { line, col } = offsetToLineCol(source, d.range.start)
-        process.stdout.write(`${filePath}:${line}:${col} ${d.severity} [${d.ruleId}] ${d.message}\n`)
-      }
-    }
-  } else if (fmt === 'agent-compact') {
-    process.stdout.write(formatAgentCompact(results, { ...config.output?.agentCompact, includeFile: true }) + '\n')
-  } else {
-    process.stdout.write(formatPretty(results, elapsed) + '\n')
+  const root = process.env['GITHUB_WORKSPACE'] || cwd
+  process.stdout.write(formatResults(format, results, {
+    rules: project.activeRules,
+    root,
+    version,
+    elapsedMs: Math.round(performance.now() - start),
+    agentCompact: config.output?.agentCompact,
+  }))
+  const summaryPath = process.env['GITHUB_STEP_SUMMARY']
+  if (format === 'github' && summaryPath) {
+    const summary = formatGithubSummary(inReadingOrder(results), root, githubBlobUrl(process.env))
+    // The page is a copy of what was printed, so losing it doesn't fail the run.
+    await appendFile(summaryPath, summary).catch((error: Error) => {
+      process.stderr.write(`warn: could not write the step summary: ${error.message}\n`)
+    })
   }
 
   let errorCount = 0
@@ -139,8 +125,7 @@ export async function runLint(files: string[], options: LintOptions): Promise<vo
     }
   }
 
-  const maxWarnings = options.maxWarnings !== undefined ? Number(options.maxWarnings) : undefined
-  if (errorCount > 0 || (maxWarnings !== undefined && warnCount > maxWarnings)) {
+  if (errorCount > 0 || warnCount > maxWarnings) {
     process.exit(1)
   }
 }
