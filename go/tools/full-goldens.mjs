@@ -211,6 +211,24 @@ const adapterCases = [
     source: `export function Panel(props: { ok: boolean }) {\n  return (\n    <Show when={props.ok} description="ignored control flow prop">\n      <div title="Workspace settings">\n        <p>Welcome back to Ditto.</p>\n        <span>{'Truly local lint'}</span>\n      </div>\n    </Show>\n  )\n}\n`,
   },
   {
+    adapter: 'react', filePath: 'Nested.tsx', options: {},
+    source: `export const Page = ({ ok, items, name }) => (\n  <main>\n    {ok && <p>Don't stop. Really?</p>} <p>It's {name || "unnamed"}.</p>\n    {ok ? <p>One: yes.</p> : <p>The other? No.</p>}\n    {\n      // Nothing's here: a comment.\n      items.map((item) => <li key={item.id}>Every row. {item.on && <b>Nested {"deeper"}</b>}</li>)}\n    <Card title={ok ? "Save it" : \`Nothing's saved\`} footer={<p title='In "a" prop'>In a prop.</p>}>In the card.</Card>\n    <button aria-label={(name ?? "Unnamed")}>{ok ? 'Save' : name ? "Saving" : \`Hi \${name}\`}</button>\n    {"it's".split(/['"{]/).length > 1 && "Shown"}{name === "x" && <Icon name="code" />}{t("a.key")}{items.map(i => i ? "a" : "b")}\n    <div data-faircopy-ignore title={ok ? "A" : "B"}>{ok && <p>Ignored.</p>}</div><code>{ok ? <b>x</b> : "code"}</code>\n  </main>\n)\n`,
+  },
+  {
+    adapter: 'react', filePath: 'Entities.tsx', options: {},
+    source: String.raw`export const Page = () => <p title="Q&amp;A,
+over lines">Don&rsquo;t &amp;amp; &nope; &#128512; &#x41; 😀 really{'It\'s \u{1F600} \x41 \u00e9 really'}{ok ? "a\
+b really" : null}</p>`,
+  },
+  {
+    adapter: 'react', filePath: 'Options.tsx', options: { lintExpressionStrings: false, lintProseProps: { props: ['hint'] }, skipTags: ['quote'] },
+    source: `export const Page = () => <p title="Prop" hint={ok ? "Mine" : null}>{ok ? "String" : <b>Element</b>}<quote>{ok && <p>Skipped.</p>}</quote></p>`,
+  },
+  {
+    adapter: 'solid', filePath: 'Fallback.tsx', options: {},
+    source: `export const Panel = (props) => (\n  <Show when={props.ok ? "really" : "actually"} title="truly" fallback={<p>Nothing here yet.</p>}>\n    <For each={props.items}>{(item) => <li title="A row">Every row.</li>}</For>\n  </Show>\n)\n`,
+  },
+  {
     adapter: 'astro', filePath: 'bad-copy.astro', options: {},
     source: read('examples/empty-fixture/src/pages/bad-copy.astro'),
   },

@@ -5,7 +5,10 @@ interface Span {
   end: number
 }
 
-const WORD = /\w/
+/** A letter, digit or underscore of any language; `\w` and `\b` know only a to z. */
+const WORD = String.raw`[\p{L}\p{N}_]`
+const STARTS_WITH_WORD = new RegExp(`^${WORD}`, 'u')
+const ENDS_WITH_WORD = new RegExp(`${WORD}$`, 'u')
 
 /**
  * Match a phrase in any letter case and across any run of whitespace, and only
@@ -13,9 +16,9 @@ const WORD = /\w/
  */
 function phrasePattern(phrase: string): RegExp {
   const words = phrase.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
-  const before = WORD.test(phrase.trim()[0]!) ? '\\b' : ''
-  const after = WORD.test(phrase.trim().at(-1)!) ? '\\b' : ''
-  return new RegExp(before + words + after, 'gi')
+  const before = STARTS_WITH_WORD.test(phrase.trim()) ? `(?<!${WORD})` : ''
+  const after = ENDS_WITH_WORD.test(phrase.trim()) ? `(?!${WORD})` : ''
+  return new RegExp(before + words + after, 'giu')
 }
 
 function spansOf(text: string, sourceMap: number[], pattern: RegExp): Span[] {
