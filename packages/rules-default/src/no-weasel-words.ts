@@ -9,6 +9,7 @@ const DEFAULT_WORDS = ['actually', 'truly', 'really', 'literally']
 export const noWeaselWords: Rule<NoWeaselWordsOptions> = {
   id: 'no-weasel-words',
   description: 'Ban reinforcement adverbs that protest too much',
+  subject: 'filler',
   defaults: { words: DEFAULT_WORDS },
   help: 'Reinforcement adverbs defend a claim instead of making it. ' +
     'Delete the word. If the sentence no longer reads right, ' +

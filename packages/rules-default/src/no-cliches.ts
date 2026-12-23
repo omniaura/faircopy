@@ -47,6 +47,7 @@ function buildPattern(phrase: string): RegExp {
 export const noCliches: Rule<NoClichesOptions> = {
   id: 'no-cliches',
   description: 'Flag overused or clichéd phrases and suggest fresher alternatives',
+  subject: 'stock-phrase',
   defaults: { phrases: DEFAULT_PHRASES, allow: [] },
   help: 'Clichés and overused phrases make copy feel generic and forgettable. ' +
     'Replace them with specific, concrete language that reflects your actual product or idea.',

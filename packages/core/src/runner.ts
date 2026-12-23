@@ -77,7 +77,7 @@ export async function lintFileWithCoverage(
         const line = lines.at(diag.range.start).line
         const ignoredRules = ignoredLines.get(line)
         if (ignoredRules?.has('*') || ignoredRules?.has(diag.ruleId)) continue
-        addOnce(found, { ruleIndex, diagnostic: { ...diag, severity } })
+        addOnce(found, { ruleIndex, subject: rule.subject, diagnostic: { ...diag, severity } })
       }
     }
     diagnostics.push(...found.map(({ diagnostic }) => diagnostic))
@@ -89,19 +89,21 @@ export async function lintFileWithCoverage(
 interface Found {
   /** The position of the configured rule that reported it. */
   ruleIndex: number
+  subject?: string
   diagnostic: Diagnostic
 }
 
 /**
- * Two rule packs can each ship a rule with the same id, such as
- * `no-passive-voice`. When both flag overlapping text, report it once: the
- * more severe finding wins, and the rule configured first wins a tie. A single
- * rule's own overlapping findings are left alone.
+ * Two rules can look for the same thing: two packs each ship a
+ * `no-passive-voice`, and "actually" is both a weasel word and a meaningless
+ * modifier. When rules with the same id or subject flag overlapping text,
+ * report it once: the more severe finding wins, and the rule configured first
+ * wins a tie. A single rule's own overlapping findings are left alone.
  */
 function addOnce(found: Found[], next: Found): void {
-  const twins = found.filter(({ ruleIndex, diagnostic }) =>
+  const twins = found.filter(({ ruleIndex, subject, diagnostic }) =>
     ruleIndex !== next.ruleIndex
-    && diagnostic.ruleId === next.diagnostic.ruleId
+    && (diagnostic.ruleId === next.diagnostic.ruleId || (subject !== undefined && subject === next.subject))
     && diagnostic.range.start < next.diagnostic.range.end
     && next.diagnostic.range.start < diagnostic.range.end)
 

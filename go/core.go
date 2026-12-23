@@ -188,7 +188,7 @@ func LintFileWithCoverage(filePath, source string, adapters []Adapter, rules []R
 					continue
 				}
 				diag.Severity = rr.Severity
-				found = addOnce(found, foundBy{rule: ruleIndex, finding: diag})
+				found = addOnce(found, foundBy{rule: ruleIndex, subject: subjectOf(rr.Rule), finding: diag})
 			}
 		}
 		for _, f := range found {
@@ -199,19 +199,20 @@ func LintFileWithCoverage(filePath, source string, adapters []Adapter, rules []R
 	return FileLintResult{Diagnostics: diagnostics, Coverage: cov}, nil
 }
 
-// foundBy is a finding and the index of the configured rule that reported it.
+// foundBy is a finding, and the index and subject of the rule that reported it.
 type foundBy struct {
 	rule    int
+	subject string
 	finding Finding
 }
 
-// addOnce mirrors @faircopy/core's addOnce. When rules from two packs share an
-// id and flag overlapping text, the more severe finding is kept, and the rule
-// configured first wins a tie.
+// addOnce mirrors @faircopy/core's addOnce. When two rules share an id or
+// a subject and flag overlapping text, the more severe finding is kept, and the
+// rule configured first wins a tie.
 func addOnce(found []foundBy, next foundBy) []foundBy {
 	isTwin := func(f foundBy) bool {
 		return f.rule != next.rule &&
-			f.finding.RuleID == next.finding.RuleID &&
+			(f.finding.RuleID == next.finding.RuleID || (f.subject != "" && f.subject == next.subject)) &&
 			f.finding.Start < next.finding.End &&
 			next.finding.Start < f.finding.End
 	}

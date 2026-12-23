@@ -15,6 +15,7 @@ const DEFAULT_PHRASES = [
 export const noFilterWords: Rule<NoFilterWordsOptions> = {
   id: 'no-filter-words',
   description: 'Ban filter phrases that distance the claim from the reader',
+  subject: 'filler',
   defaults: { phrases: DEFAULT_PHRASES },
   help: 'Filter phrases announce a perspective or pad the sentence instead of making the point. Delete the phrase or rewrite the sentence so the claim stands on its own.',
 
