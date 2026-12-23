@@ -1,5 +1,5 @@
 import type { Diagnostic, Rule, RuleInput } from '@faircopy/core'
-import { createDoc, getOccurrenceRange } from './utils.js'
+import { getSentences, getOccurrenceRange } from './utils.js'
 
 export interface NoOverusedAdverbsOptions {
   /** Maximum occurrences of a single adverb allowed before later ones are flagged. */
@@ -32,8 +32,7 @@ export const noOverusedAdverbs: Rule<NoOverusedAdverbsOptions> = {
     const allowed = new Set((options.allowedAdverbs ?? DEFAULT_ALLOWED_ADVERBS).map(value => value.toLowerCase()))
     const adverbFilter = options.adverbs ? new Set(options.adverbs.map(value => value.toLowerCase())) : null
 
-    const doc = createDoc(text)
-    const sentences = doc.json({ offset: true, terms: { offset: true, tags: true } })
+    const sentences = getSentences(text)
 
     const occurrencesByAdverb = new Map<string, Array<{ text: string; start: number; end: number }>>()
 

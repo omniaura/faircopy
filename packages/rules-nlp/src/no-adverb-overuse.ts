@@ -1,5 +1,5 @@
 import type { Diagnostic, Rule, RuleInput } from '@faircopy/core'
-import { createDoc, getOccurrenceRange } from './utils.js'
+import { getSentences, getOccurrenceRange } from './utils.js'
 
 export interface NoAdverbOveruseOptions {
   /** Maximum number of -ly adverbs allowed per sentence before the rest are flagged. */
@@ -21,8 +21,7 @@ export const noAdverbOveruse: Rule<NoAdverbOveruseOptions> = {
     const maxAdverbs = options.maxAdverbs ?? DEFAULT_MAX_ADVERBS
     const allowed = new Set((options.allowedAdverbs ?? DEFAULT_ALLOWED_ADVERBS).map(value => value.toLowerCase()))
 
-    const doc = createDoc(text)
-    const sentences = doc.sentences().json({ offset: true, terms: { offset: true, tags: true } })
+    const sentences = getSentences(text)
 
     const diagnostics: Diagnostic[] = []
 

@@ -28,7 +28,6 @@ export interface VerbView extends MatchView {
 
 export interface DocView extends MatchView {
   match(pattern: string): MatchView
-  sentences(): MatchView
   terms(): MatchView
   verbs(): VerbView
 }
