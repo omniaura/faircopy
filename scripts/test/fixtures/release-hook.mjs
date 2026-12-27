@@ -1,12 +1,11 @@
 // Loaded only by subprocess regression tests. No real network or publishing.
 import childProcess from 'node:child_process'
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
 
 const scenario = JSON.parse(process.env.FAIRCOPY_RELEASE_TEST_SCENARIO)
 const trace = event => appendFileSync(process.env.FAIRCOPY_RELEASE_TEST_TRACE, JSON.stringify(event) + '\n')
-const published = new Set(scenario.published ?? [])
 globalThis.fetch = async (input, options = {}) => {
   const url = new URL(input)
   const name = decodeURIComponent(url.pathname.replace('/-/npm/v1/oidc/token/exchange/package/', '').replace(/^\//, '').replace(/\/\d+\.\d+\.\d+$/, ''))
@@ -23,15 +22,17 @@ globalThis.fetch = async (input, options = {}) => {
       ? Response.json({ error: 'OIDC token exchange error - package not found' }, { status: 404 })
       : Response.json({ token: 'fake-publish-token-must-not-be-logged' })
   }
-  if (scenario.registryFailure === name) return new Response(null, { status: 503, statusText: 'Service Unavailable' })
-  return new Response(null, { status: published.has(name) && scenario.neverVisible !== name ? 200 : 404 })
+  throw new Error('Unexpected registry request')
 }
-childProcess.execSync = (command, options) => {
-  if (command !== 'npm publish --access public --provenance') throw new Error('Unexpected command')
+childProcess.execFileSync = (command, args, options) => {
+  const [action, json, ignoreScripts, destinationFlag, destination] = args
+  if (command !== 'npm' || args.length !== 5 || action !== 'pack' || json !== '--json'
+    || ignoreScripts !== '--ignore-scripts' || destinationFlag !== '--pack-destination') throw new Error('Unexpected command')
   const manifest = JSON.parse(readFileSync(join(options.cwd, 'package.json'), 'utf8'))
-  trace({ kind: 'publish', name: manifest.name, manifest })
-  if (scenario.publishFailure === manifest.name) throw new Error('npm ENEEDAUTH')
-  published.add(manifest.name)
+  trace({ kind: 'pack', name: manifest.name, manifest })
+  if (scenario.packFailure === manifest.name) throw new Error('npm pack failed')
+  const filename = `${manifest.name.replace('@', '').replace('/', '-')}-${manifest.version}.tgz`
+  writeFileSync(join(destination, filename), '')
+  return JSON.stringify([{ filename }])
 }
 syncBuiltinESMExports()
-globalThis.setTimeout = callback => { queueMicrotask(callback); return 0 }

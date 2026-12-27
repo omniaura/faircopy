@@ -23,7 +23,7 @@
     [
       "@semantic-release/exec",
       {
-        "prepareCmd": "node scripts/bump-packages.mjs ${nextRelease.version}"
+        "prepareCmd": "node scripts/bump-packages.mjs ${nextRelease.version} && node scripts/pack-packages.mjs ${nextRelease.version}"
       }
     ],
     [
@@ -33,12 +33,12 @@
       }
     ],
     [
-      "@semantic-release/exec",
+      "@semantic-release/github",
       {
-        "publishCmd": "node scripts/publish-packages.mjs ${nextRelease.version}"
+        "successComment": false,
+        "failTitle": false
       }
     ],
-    "@semantic-release/github",
     [
       "@semantic-release/git",
       {
