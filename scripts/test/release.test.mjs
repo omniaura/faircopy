@@ -41,14 +41,15 @@ async function run(t, entry, scenario = {}, args = []) {
   const trace = (await readFile(traceFile, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
   const output = result.stdout + result.stderr
   assert.doesNotMatch(output, /fake-(?:id|publish|request)-token-must-not-be-logged/)
-  return { ...result, trace, output }
+  const list = await readFile(join(cwd, 'release', 'packages.txt'), 'utf8').catch(() => null)
+  return { ...result, trace, output, list }
 }
 
 test('preflight checks every public package and never publishes', async t => {
   const result = await run(t, 'check-publish-auth')
   assert.equal(result.status, 0, result.output)
   assert.equal(result.trace.filter(event => event.method === 'POST').length, 2)
-  assert.equal(result.trace.filter(event => event.kind === 'publish').length, 0)
+  assert.equal(result.trace.filter(event => event.kind === 'pack').length, 0)
   assert.match(result.output, /all 2 packages/)
 })
 
@@ -59,44 +60,34 @@ test('preflight aggregates missing packages and mismatched publishers without to
   assert.match(result.output, /nothing was tagged or published/)
   assert.match(result.output, /https:\/\/www.npmjs.com\/package\/@faircopy\/base\/access/)
   assert.match(result.output, /consumer: not on npm yet/)
-  assert.equal(result.trace.filter(event => event.kind === 'publish').length, 0)
+  assert.equal(result.trace.filter(event => event.kind === 'pack').length, 0)
 })
 
-test('publishes in dependency order, rewrites workspace deps and restores manifests', async t => {
-  const result = await run(t, 'publish-packages')
+test('packs in dependency order, rewrites workspace deps and restores manifests', async t => {
+  const result = await run(t, 'pack-packages')
   assert.equal(result.status, 0, result.output)
-  const published = result.trace.filter(event => event.kind === 'publish')
-  assert.deepEqual(published.map(event => event.name), ['@faircopy/base', '@faircopy/consumer'])
-  assert.deepEqual(published[1].manifest.dependencies, { '@faircopy/base': '1.24.0', other: '^2.0.0' })
-  assert.match(result.output, /Published 2 faircopy packages at 1.24.0/)
+  const packed = result.trace.filter(event => event.kind === 'pack')
+  assert.deepEqual(packed.map(event => event.name), ['@faircopy/base', '@faircopy/consumer'])
+  assert.deepEqual(packed[1].manifest.dependencies, { '@faircopy/base': '1.24.0', other: '^2.0.0' })
+  assert.equal(result.list, '@faircopy/base 1.24.0 faircopy-base-1.24.0.tgz\n@faircopy/consumer 1.24.0 faircopy-consumer-1.24.0.tgz\n')
+  assert.match(result.output, /Packed 2 faircopy packages at 1.24.0/)
 })
 
-test('resume skips versions already published and reports failures with restored manifests', async t => {
-  const result = await run(t, 'publish-packages', { published: ['@faircopy/base'], publishFailure: '@faircopy/consumer' })
+test('packing never contacts the registry or a token endpoint', async t => {
+  const result = await run(t, 'pack-packages')
+  assert.equal(result.trace.filter(event => event.kind === 'fetch').length, 0)
+})
+
+test('a failed pack lists nothing to stage and restores manifests', async t => {
+  const result = await run(t, 'pack-packages', { packFailure: '@faircopy/consumer' })
   assert.equal(result.status, 1)
-  assert.deepEqual(result.trace.filter(event => event.kind === 'publish').map(event => event.name), ['@faircopy/consumer'])
-  assert.match(result.output, /Not yet published at 1.24.0: @faircopy\/consumer/)
-  assert.match(result.output, /mode=resume/)
+  assert.match(result.output, /Failed to pack packages\/a-consumer/)
+  assert.equal(result.list, null)
 })
 
 test('refuses a version different from the committed workspace before any side effect', async t => {
-  const result = await run(t, 'publish-packages', {}, ['1.25.0'])
+  const result = await run(t, 'pack-packages', {}, ['1.25.0'])
   assert.equal(result.status, 1)
-  assert.match(result.output, /Refusing to publish 1.25.0/)
+  assert.match(result.output, /Refusing to pack 1.25.0/)
   assert.deepEqual(result.trace, [])
-})
-
-test('registry lookup failure lists unconfirmed packages and the resume instruction', async t => {
-  const result = await run(t, 'publish-packages', { registryFailure: '@faircopy/base' })
-  assert.equal(result.status, 1)
-  assert.match(result.output, /Not yet published at 1.24.0: @faircopy\/base, @faircopy\/consumer/)
-  assert.match(result.output, /mode=resume/)
-  assert.equal(result.trace.filter(event => event.kind === 'publish').length, 0)
-})
-
-test('failed post-publish visibility verification also provides recovery instructions', async t => {
-  const result = await run(t, 'publish-packages', { neverVisible: '@faircopy/consumer' })
-  assert.equal(result.status, 1)
-  assert.match(result.output, /Missing published packages for 1.24.0: @faircopy\/consumer/)
-  assert.match(result.output, /mode=resume/)
 })

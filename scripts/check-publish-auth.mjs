@@ -4,13 +4,14 @@
 // creates a tag or pushes a release commit.
 //
 // Why: when npm cannot exchange the workflow's OIDC token for a package it
-// silently falls back to anonymous and fails with ENEEDAUTH at publish time.
+// silently falls back to anonymous and fails with ENEEDAUTH at staging time.
 // That happened to @faircopy/templ (1.22.0) and @faircopy/go (1.23.0), both
 // brand-new packages with no trusted publisher, after half the set had already
 // published. Trusted publishing cannot create a package, so a new package must
 // be published once by a maintainer and then given a trusted publisher on
 // npmjs.com (package Settings -> Trusted Publisher -> GitHub Actions,
-// repository omniaura/faircopy, workflow publish.yml).
+// repository omniaura/faircopy, workflow publish.yml, environment npm, allowed
+// action `npm stage publish` only).
 //
 // The exchange mints a short-lived publish token; this script discards it
 // without printing it and publishes nothing.
@@ -52,7 +53,7 @@ for (const { name } of packages) {
 
   const packument = await fetch(`${registry}/${escaped}`, { method: 'HEAD' })
   if (packument.status === 404) {
-    problems.push(`${name}: not on npm yet. Trusted publishing cannot create a package; a maintainer must publish its first version, then add a trusted publisher at https://www.npmjs.com/package/${name}/access (GitHub Actions, omniaura/faircopy, workflow publish.yml).`)
+    problems.push(`${name}: not on npm yet. Trusted publishing cannot create a package; a maintainer must publish its first version, then add a trusted publisher at https://www.npmjs.com/package/${name}/access (GitHub Actions, omniaura/faircopy, workflow publish.yml, environment npm, npm stage publish only).`)
     continue
   }
 
@@ -66,7 +67,7 @@ for (const { name } of packages) {
   } else {
     const reason = await describeFailure(exchange)
     console.log(`FAIL ${name}: ${reason}`)
-    problems.push(`${name}: OIDC token exchange failed (${reason}). Add or fix its trusted publisher at https://www.npmjs.com/package/${name}/access (GitHub Actions, omniaura/faircopy, workflow publish.yml).`)
+    problems.push(`${name}: OIDC token exchange failed (${reason}). Add or fix its trusted publisher at https://www.npmjs.com/package/${name}/access (GitHub Actions, omniaura/faircopy, workflow publish.yml, environment npm, npm stage publish only).`)
   }
 }
 
